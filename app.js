@@ -1,0 +1,1433 @@
+// =====================================================================
+// YAKU · Ojos del Territorio
+// Este archivo hace funcionar el mapa. Las capas se definen en capas.js.
+// =====================================================================
+
+// Zona: la cuenca de Salinas Grandes y Laguna de Guayatayoc completa (límite de HydroSHEDS en datos/cuenca.js)
+// [oeste, sur, este, norte]
+const ZONA = [-66.7, -24.6, -65.25, -22.2];
+
+// Estado de la página: qué está prendido y qué año se mira
+const estado = {
+  prendidas: new Set(['sentinel', 'agua_cambio', 'cuenca']),
+  año: 2025,
+  estacion: 'lluvias',
+  fondo: 'satelite',
+  comparando: false,
+  añoA: 2016,
+  añoB: 2025,
+  posicion: 0.5, // dónde está la línea de "Antes y ahora" (0 a 1)
+  leyendaAbierta: window.innerWidth >= 900
+};
+
+// En el artefacto de claude.ai no se pueden cargar mapas de otros servidores.
+// Ahí local.js define YAKU_LOCAL con imágenes ya descargadas (ver herramientas/armar_artefacto.py).
+const LOCAL = window.YAKU_LOCAL || null;
+
+const NOMBRE_ESTACION = { lluvias: 'lluvias (marzo)', seca: 'seca (agosto)' };
+const MES_ESTACION = { lluvias: 'marzo', seca: 'agosto' };
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------------
+// Ayudas
+// ---------------------------------------------------------------------
+
+// Crea un elemento HTML con clase y texto
+function el(etiqueta, clase, texto) {
+  const e = document.createElement(etiqueta);
+  if (clase) e.className = clase;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+const capaPorId = (id) => CAPAS.find((c) => c.id === id);
+const capasActivas = () => CAPAS.filter((c) => estado.prendidas.has(c.id) && !c.proximamente);
+const capasConTiempo = () => capasActivas().filter((c) => c.años);
+const hayEstaciones = () => capasActivas().some((c) => c.fechas || c.estaciones);
+
+// Todos los años disponibles en las capas prendidas, ordenados
+function añosDisponibles() {
+  const todos = new Set();
+  capasConTiempo().forEach((c) => c.años.forEach((a) => todos.add(a)));
+  return [...todos].sort((a, b) => a - b);
+}
+
+// El año con datos más cercano al pedido
+function añoCercano(lista, año) {
+  return lista.reduce((mejor, a) => (Math.abs(a - año) < Math.abs(mejor - año) ? a : mejor), lista[0]);
+}
+
+// Dirección de las teselas (o de la imagen, en el artefacto) de una capa para un año y una estación
+function urlDe(capa, año, estacion = estado.estacion) {
+  const a = capa.años ? añoCercano(capa.años, año) : null;
+  if (capa.imagen) return capa.imagen.plantilla.replace('{año}', a).replace('{estacion}', estacion);
+  if (LOCAL) return LOCAL.capas[capa.id].plantilla.replace('{año}', a).replace('{estacion}', estacion);
+  if (!capa.años) return capa.url;
+  let url = (capa.urlPorAño && capa.urlPorAño[a]) || capa.url;
+  if (capa.fechas) url = url.replace('{fecha}', capa.fechas[estacion].replace('{año}', a));
+  return url.replace('{año}', a);
+}
+
+// ---------------------------------------------------------------------
+// Mapa base
+// ---------------------------------------------------------------------
+
+// Las cuatro esquinas de una imagen, en el orden que pide MapLibre
+const esquinas = ([o, s, e, n]) => [[o, n], [e, n], [e, s], [o, s]];
+
+function estiloBase() {
+  if (LOCAL) {
+    return {
+      version: 8,
+      sources: {
+        satelite: { type: 'image', url: LOCAL.fondo.url, coordinates: esquinas(LOCAL.fondo.limites) }
+      },
+      layers: [
+        { id: 'fondo-color', type: 'background', paint: { 'background-color': '#d9cdb8' } },
+        { id: 'fondo-satelite', type: 'raster', source: 'satelite' },
+        // Marca invisible: las capas de datos se ponen debajo de esta
+        { id: 'nombres', type: 'background', paint: { 'background-opacity': 0 } }
+      ]
+    };
+  }
+  return {
+    version: 8,
+    sources: {
+      satelite: {
+        // Sentinel-2 sin nubes de EOX (licencia libre para uso sin fines de lucro, con atribución)
+        type: 'raster', tileSize: 256, maxzoom: 15,
+        tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg'],
+        attribution: 'Fondo: Sentinel-2 cloudless 2024 de EOX IT Services (datos Copernicus Sentinel modificados)'
+      },
+      mapa: {
+        type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        attribution: '© colaboradores de OpenStreetMap'
+      },
+      nombres: {
+        type: 'raster', tileSize: 256, maxzoom: 18,
+        tiles: ['https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png'],
+        attribution: 'Nombres: © CARTO, © colaboradores de OpenStreetMap'
+      }
+    },
+    layers: [
+      { id: 'fondo-satelite', type: 'raster', source: 'satelite' },
+      { id: 'fondo-mapa', type: 'raster', source: 'mapa', layout: { visibility: 'none' } },
+      // Las capas de datos se ponen debajo de los nombres de lugares
+      { id: 'nombres', type: 'raster', source: 'nombres' }
+    ]
+  };
+}
+
+function crearMapa(contenedor) {
+  const mapa = new maplibregl.Map({
+    container: contenedor,
+    style: estiloBase(),
+    bounds: ZONA,
+    maxZoom: LOCAL ? 13 : 16,
+    maxBounds: LOCAL ? [[ZONA[0] - 0.4, ZONA[1] - 0.3], [ZONA[2] + 0.4, ZONA[3] + 0.3]] : undefined,
+    attributionControl: {
+      compact: true,
+      // Las imágenes guardadas no traen sus créditos: se escriben acá
+      customAttribution: LOCAL ? 'Imágenes: Sentinel-2 cloudless de EOX (Copernicus), JRC Global Surface Water, NASA GIBS' : undefined
+    }
+  });
+  // En el artefacto no hay nombres de lugares de fondo: se ponen los principales a mano
+  if (LOCAL) {
+    for (const { texto, lugar } of LOCAL.etiquetas) {
+      new maplibregl.Marker({ element: el('span', 'etiqueta-lugar', texto) }).setLngLat(lugar).addTo(mapa);
+    }
+  }
+  mapa.urls = {}; // qué dirección tiene cada capa ahora
+  mapa.on('click', 'puntos', (e) => abrirFichaPunto(e.features[0].properties));
+  // Tocar cualquier otro lugar: Yaku cuenta qué pasó ahí
+  mapa.on('click', (e) => {
+    const tocables = ['puntos', 'glaciares', 'glaciares-centro'].filter((id) => mapa.getLayer(id));
+    const hayPunto = tocables.length && mapa.queryRenderedFeatures(e.point, { layers: tocables }).length;
+    if (!hayPunto) contarLugar(mapa, [e.lngLat.lng, e.lngLat.lat]);
+  });
+  mapa.on('mouseenter', 'puntos', () => (mapa.getCanvas().style.cursor = 'pointer'));
+  mapa.on('mouseleave', 'puntos', () => (mapa.getCanvas().style.cursor = ''));
+  return mapa;
+}
+
+// Pone en el mapa las capas prendidas, para el año pedido
+function sincronizar(mapa, año) {
+  if (!mapa.isStyleLoaded()) {
+    mapa.once('load', () => sincronizar(mapa, año));
+    return;
+  }
+  if (!LOCAL) {
+    mapa.setLayoutProperty('fondo-satelite', 'visibility', estado.fondo === 'satelite' ? 'visible' : 'none');
+    mapa.setLayoutProperty('fondo-mapa', 'visibility', estado.fondo === 'mapa' ? 'visible' : 'none');
+  }
+
+  const ordenadas = CAPAS.filter((c) => !c.proximamente).sort((a, b) => a.nivel - b.nivel);
+  for (const capa of ordenadas) {
+    const prendida = estado.prendidas.has(capa.id);
+    const existe = !!mapa.getLayer(capa.id);
+
+    if (!prendida) {
+      for (const id of [capa.id + '-centro', capa.id + '-borde', capa.id]) if (mapa.getLayer(id)) mapa.removeLayer(id);
+      for (const id of [capa.id + '-centro', capa.id]) if (mapa.getSource(id)) mapa.removeSource(id);
+      delete mapa.urls[capa.id];
+      continue;
+    }
+
+    if (capa.tipo === 'grilla_lluvia') {
+      const a = añoCercano(capa.años, año);
+      if (!existe) {
+        mapa.addSource(capa.id, { type: 'geojson', data: grillaLluvia(a) });
+        mapa.addLayer({
+          id: capa.id, type: 'fill', source: capa.id,
+          paint: {
+            'fill-opacity': capa.opacidad,
+            'fill-color': ['step', ['get', 'dif'], '#8c510a', -30, '#d8b365', -10, '#f0eee8', 10, '#67a9cf', 30, '#2166ac']
+          }
+        }, 'nombres');
+      } else if (mapa.urls[capa.id] !== a) {
+        mapa.getSource(capa.id).setData(grillaLluvia(a));
+      }
+      mapa.urls[capa.id] = a;
+      mapa.moveLayer(capa.id, 'nombres');
+      continue;
+    }
+
+    if (capa.tipo === 'puntos' || capa.tipo === 'linea' || capa.tipo === 'poligonos') {
+      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos }[capa.tipo];
+      if (!existe) agregar(mapa, capa);
+      // los puntos, líneas y polígonos siempre arriba de las imágenes
+      for (const id of [capa.id, capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
+      continue;
+    }
+
+    const url = urlDe(capa, año);
+    const comoImagen = LOCAL || capa.imagen;
+    const fuente = comoImagen
+      ? { type: 'image', url, coordinates: esquinas(capa.imagen ? capa.imagen.limites : LOCAL.capas[capa.id].limites) }
+      : { type: 'raster', tiles: [url], tileSize: 256, maxzoom: capa.maxzoom || 15 };
+    if (!existe) {
+      mapa.addSource(capa.id, fuente);
+      mapa.addLayer({ id: capa.id, type: 'raster', source: capa.id, paint: { 'raster-opacity': capa.opacidad } }, 'nombres');
+    } else if (mapa.urls[capa.id] !== url) {
+      if (comoImagen) mapa.getSource(capa.id).updateImage({ url, coordinates: fuente.coordinates });
+      else mapa.getSource(capa.id).setTiles([url]);
+    }
+    mapa.urls[capa.id] = url;
+    mapa.moveLayer(capa.id, 'nombres'); // respeta el orden de "nivel"
+  }
+}
+
+// Lluvia: un cuadro por punto de la grilla, con la diferencia (%) contra lo normal en ese lugar
+function grillaLluvia(año) {
+  const k = LLUVIA.años.indexOf(año);
+  const medio = 0.125;
+  const features = LLUVIA.mm.map((serie, i) => {
+    const lon = LLUVIA.lons[i % LLUVIA.lons.length];
+    const lat = LLUVIA.lats[Math.floor(i / LLUVIA.lons.length)];
+    const normal = promedio(serie);
+    return {
+      type: 'Feature',
+      properties: { dif: Math.round(((serie[k] - normal) / normal) * 100), mm: serie[k] },
+      geometry: { type: 'Polygon', coordinates: [[[lon - medio, lat - medio], [lon + medio, lat - medio], [lon + medio, lat + medio], [lon - medio, lat + medio], [lon - medio, lat - medio]]] }
+    };
+  });
+  return { type: 'FeatureCollection', features };
+}
+
+// Polígonos chicos (glaciares): relleno, borde y un círculo en el centro para verlos de lejos
+function agregarPoligonos(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  const centros = capa.datos.features.map((f) => {
+    const anillo = f.geometry.coordinates[0];
+    const c = anillo.reduce(([x, y], [a, b]) => [x + a / anillo.length, y + b / anillo.length], [0, 0]);
+    return { type: 'Feature', properties: f.properties, geometry: { type: 'Point', coordinates: c } };
+  });
+  mapa.addSource(capa.id + '-centro', { type: 'geojson', data: { type: 'FeatureCollection', features: centros } });
+  mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, paint: { 'fill-color': capa.color, 'fill-opacity': 0.55 } });
+  mapa.addLayer({ id: capa.id + '-borde', type: 'line', source: capa.id, paint: { 'line-color': '#ffffff', 'line-width': 1.2 } });
+  mapa.addLayer({
+    id: capa.id + '-centro', type: 'circle', source: capa.id + '-centro', maxzoom: 12,
+    paint: { 'circle-radius': 5, 'circle-color': capa.color, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 }
+  });
+  for (const id of [capa.id, capa.id + '-centro']) {
+    mapa.on('click', id, (e) => abrirFichaGlaciar(e.features[0].properties));
+    mapa.on('mouseenter', id, () => (mapa.getCanvas().style.cursor = 'pointer'));
+    mapa.on('mouseleave', id, () => (mapa.getCanvas().style.cursor = ''));
+  }
+}
+
+function agregarLinea(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  mapa.addLayer({
+    id: capa.id, type: 'line', source: capa.id,
+    paint: { 'line-color': capa.color || '#ffffff', 'line-width': 2.5, 'line-dasharray': [3, 2] }
+  });
+}
+
+function agregarPuntos(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  mapa.addLayer({
+    id: capa.id, type: 'circle', source: capa.id,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 7, 13, 12],
+      'circle-color': ['match', ['get', 'tipo'], 'agua', '#0b4f8a', 'vega', '#2e8b57', 'obra', '#d9822b', '#666'],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 3
+    }
+  });
+}
+
+// ---------------------------------------------------------------------
+// Panel de capas
+// ---------------------------------------------------------------------
+
+function armarPanel() {
+  const lista = $('lista-capas');
+  // En el artefacto el fondo es siempre la imagen satelital
+  if (LOCAL) document.querySelector('.fondo-elegir').hidden = true;
+  for (const grupo of GRUPOS) {
+    const capas = CAPAS.filter((c) => c.grupo === grupo.id);
+    if (!capas.length) continue;
+    const bloque = el('section', 'grupo');
+    bloque.append(el('h3', null, grupo.nombre));
+
+    for (const capa of capas) {
+      const fila = el('div', 'capa' + (capa.proximamente ? ' proxima' : ''));
+      fila.dataset.id = capa.id;
+
+      const interruptor = el('input', 'interruptor');
+      interruptor.type = 'checkbox';
+      interruptor.id = 'capa-' + capa.id;
+      interruptor.disabled = !!capa.proximamente;
+      interruptor.checked = estado.prendidas.has(capa.id);
+      interruptor.addEventListener('change', () => {
+        if (interruptor.checked) estado.prendidas.add(capa.id);
+        else estado.prendidas.delete(capa.id);
+        actualizarTodo();
+      });
+
+      const texto = el('label');
+      texto.htmlFor = interruptor.id;
+      texto.append(el('span', 'nombre', capa.nombre), el('span', 'frase', capa.frase));
+      if (capa.proximamente) texto.append(el('span', 'etiqueta-proxima', 'Próximamente'));
+
+      const info = el('button', 'boton-info', '?');
+      info.setAttribute('aria-label', '¿Qué muestra ' + capa.nombre + '?');
+      info.addEventListener('click', () => abrirFichaCapa(capa));
+
+      fila.append(interruptor, texto, info);
+      bloque.append(fila);
+    }
+    lista.append(bloque);
+  }
+
+  document.querySelectorAll('[data-fondo]').forEach((b) =>
+    b.addEventListener('click', () => {
+      estado.fondo = b.dataset.fondo;
+      document.querySelectorAll('[data-fondo]').forEach((x) => x.classList.toggle('activo', x === b));
+      actualizarMapas();
+    })
+  );
+
+  const panel = $('panel');
+  const abrir = (si) => {
+    panel.classList.toggle('abierto', si);
+    $('abrir-capas').setAttribute('aria-expanded', si);
+  };
+  $('abrir-capas').addEventListener('click', () => abrir(!panel.classList.contains('abierto')));
+  $('cerrar-capas').addEventListener('click', () => abrir(false));
+}
+
+function marcarPrendidas() {
+  document.querySelectorAll('.capa').forEach((fila) => {
+    const prendida = estado.prendidas.has(fila.dataset.id);
+    fila.classList.toggle('prendida', prendida);
+    fila.querySelector('.interruptor').checked = prendida;
+  });
+}
+
+// ---------------------------------------------------------------------
+// Tarjeta: qué estoy viendo (leyendas)
+// ---------------------------------------------------------------------
+
+function textoAño(capa) {
+  if (!capa.años) return '';
+  const describir = (año) => {
+    const a = añoCercano(capa.años, año);
+    if (capa.fechas) return MES_ESTACION[estado.estacion] + ' ' + a;
+    if (capa.estaciones) return (estado.estacion === 'lluvias' ? 'lluvias ' : 'seca ') + a;
+    return String(a);
+  };
+  return estado.comparando ? describir(estado.añoA) + ' y ' + describir(estado.añoB) : describir(estado.año);
+}
+
+function armarTarjeta() {
+  const tarjeta = $('tarjeta');
+  tarjeta.replaceChildren();
+  // La capa de más arriba en el mapa va primero
+  const activas = capasActivas().sort((a, b) => b.nivel - a.nivel);
+  if (!activas.length) return;
+
+  // Botón para mostrar u ocultar las leyendas (en el celular empiezan cerradas)
+  const boton = el('button', 'boton-leyenda', estado.leyendaAbierta ? 'Ocultar leyenda' : 'Ver leyenda (' + activas.length + ')');
+  boton.setAttribute('aria-expanded', estado.leyendaAbierta);
+  boton.addEventListener('click', () => {
+    estado.leyendaAbierta = !estado.leyendaAbierta;
+    armarTarjeta();
+  });
+  tarjeta.append(boton);
+  if (!estado.leyendaAbierta) return;
+
+  for (const capa of activas) {
+    const caja = el('div', 'leyenda');
+    const titulo = el('h4', null, capa.nombre);
+    const año = textoAño(capa);
+    if (año) titulo.append(el('small', null, año));
+    caja.append(titulo);
+
+    const ley = capa.leyenda || {};
+    if (ley.colores) {
+      const ul = el('ul');
+      for (const [color, texto] of ley.colores) {
+        const li = el('li');
+        const muestra = el('span', 'muestra' + (capa.tipo === 'puntos' ? ' punto' : capa.tipo === 'linea' ? ' trazo' : ''));
+        muestra.style.background = color;
+        li.append(muestra, texto);
+        ul.append(li);
+      }
+      caja.append(ul);
+    }
+    if (ley.degradado || ley.imagen) {
+      if (ley.imagen) {
+        const img = el('img', 'degradado-img');
+        img.src = ley.imagen;
+        img.alt = '';
+        caja.append(img);
+      } else {
+        const barra = el('div', 'degradado');
+        barra.style.background = `linear-gradient(90deg, ${ley.degradado.join(', ')})`;
+        caja.append(barra);
+      }
+      const extremos = el('div', 'extremos-leyenda');
+      extremos.append(el('span', null, ley.desde), el('span', null, ley.hasta));
+      caja.append(extremos);
+    }
+    if (ley.texto) caja.append(el('p', 'texto', ley.texto));
+    if (capa.años && !estado.comparando && !capa.años.includes(estado.año)) {
+      caja.append(el('p', 'aviso', 'No hay imagen de ' + estado.año + '. Se muestra el año más cercano.'));
+    }
+    tarjeta.append(caja);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Línea de tiempo
+// ---------------------------------------------------------------------
+
+let reloj = null;
+
+function armarTiempo() {
+  const deslizador = $('ano');
+  deslizador.addEventListener('input', () => {
+    pararPlay();
+    estado.año = Number(deslizador.value);
+    actualizarTodo();
+  });
+
+  document.querySelectorAll('[data-estacion]').forEach((b) =>
+    b.addEventListener('click', () => {
+      estado.estacion = b.dataset.estacion;
+      document.querySelectorAll('[data-estacion]').forEach((x) => x.classList.toggle('activo', x === b));
+      actualizarTodo();
+    })
+  );
+
+  $('play').addEventListener('click', () => (reloj ? pararPlay() : arrancarPlay()));
+
+  $('boton-comparar').addEventListener('click', () => {
+    pararPlay();
+    estado.comparando = !estado.comparando;
+    actualizarTodo();
+  });
+  $('ano-a').addEventListener('change', (e) => { estado.añoA = Number(e.target.value); actualizarTodo(); });
+  $('ano-b').addEventListener('change', (e) => { estado.añoB = Number(e.target.value); actualizarTodo(); });
+}
+
+function arrancarPlay() {
+  const años = añosDisponibles();
+  if (años.length < 2) return;
+  $('play').classList.add('andando');
+  reloj = setInterval(() => {
+    const i = años.indexOf(añoCercano(años, estado.año));
+    estado.año = años[(i + 1) % años.length];
+    actualizarTodo();
+  }, 1500);
+}
+
+function pararPlay() {
+  clearInterval(reloj);
+  reloj = null;
+  $('play').classList.remove('andando');
+}
+
+function actualizarTiempo() {
+  const años = añosDisponibles();
+  const hayTiempo = años.length > 0;
+  $('tiempo').classList.toggle('quieto', !hayTiempo);
+  $('sin-tiempo').hidden = hayTiempo;
+  if (!hayTiempo) {
+    pararPlay();
+    estado.comparando = false;
+    return;
+  }
+
+  // Ajustar los años a los que existen
+  estado.año = añoCercano(años, estado.año);
+  estado.añoA = añoCercano(años, estado.añoA);
+  estado.añoB = añoCercano(años, estado.añoB);
+
+  const deslizador = $('ano');
+  deslizador.min = años[0];
+  deslizador.max = años[años.length - 1];
+  deslizador.value = estado.año;
+  $('ano-min').textContent = años[0];
+  $('ano-max').textContent = años[años.length - 1];
+
+  const texto = $('ano-texto');
+  texto.textContent = estado.año;
+  if (hayEstaciones()) texto.append(el('small', null, 'época de ' + NOMBRE_ESTACION[estado.estacion]));
+
+  $('estacion').hidden = !hayEstaciones();
+
+  // Modo "Antes y ahora"
+  $('boton-comparar').setAttribute('aria-pressed', estado.comparando);
+  $('comparar-elegir').hidden = !estado.comparando;
+  document.querySelector('.tiempo-fila').hidden = estado.comparando;
+  for (const [id, valor] of [['ano-a', estado.añoA], ['ano-b', estado.añoB]]) {
+    const select = $(id);
+    select.replaceChildren(...años.map((a) => {
+      const o = el('option', null, a);
+      o.value = a;
+      return o;
+    }));
+    select.value = valor;
+  }
+}
+
+// ---------------------------------------------------------------------
+// Antes y ahora: dos mapas, uno encima del otro, cortados por una línea
+// ---------------------------------------------------------------------
+
+let mapaA, mapaB;
+
+function enlazar(a, b) {
+  let moviendo = false;
+  const seguir = (desde, hacia) => () => {
+    if (moviendo) return;
+    moviendo = true;
+    hacia.jumpTo({ center: desde.getCenter(), zoom: desde.getZoom(), bearing: desde.getBearing(), pitch: desde.getPitch() });
+    moviendo = false;
+  };
+  a.on('move', seguir(a, b));
+  b.on('move', seguir(b, a));
+}
+
+function ubicarLinea() {
+  const ancho = $('mapas').clientWidth;
+  const x = Math.round(ancho * estado.posicion);
+  $('comparar-linea').style.left = x + 'px';
+  $('mapa-b').style.clipPath = `inset(0 0 0 ${x}px)`;
+}
+
+function armarComparar() {
+  const manija = $('comparar-manija');
+  manija.addEventListener('pointerdown', (e) => {
+    manija.setPointerCapture(e.pointerId);
+    const mover = (ev) => {
+      const caja = $('mapas').getBoundingClientRect();
+      estado.posicion = Math.min(0.95, Math.max(0.05, (ev.clientX - caja.left) / caja.width));
+      ubicarLinea();
+    };
+    const soltar = () => {
+      manija.removeEventListener('pointermove', mover);
+      manija.removeEventListener('pointerup', soltar);
+    };
+    manija.addEventListener('pointermove', mover);
+    manija.addEventListener('pointerup', soltar);
+  });
+  window.addEventListener('resize', ubicarLinea);
+}
+
+function actualizarMapas() {
+  const comparar = estado.comparando;
+  $('mapa-b').hidden = !comparar;
+  $('comparar-linea').hidden = !comparar;
+
+  if (comparar) {
+    if (!mapaB) {
+      mapaB = crearMapa('mapa-b');
+      mapaB.jumpTo({ center: mapaA.getCenter(), zoom: mapaA.getZoom() });
+      enlazar(mapaA, mapaB);
+    }
+    mapaB.resize();
+    ubicarLinea();
+    $('etiqueta-a').textContent = 'Antes: ' + estado.añoA;
+    $('etiqueta-b').textContent = 'Ahora: ' + estado.añoB;
+    sincronizar(mapaA, estado.añoA);
+    sincronizar(mapaB, estado.añoB);
+  } else {
+    sincronizar(mapaA, estado.año);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Fichas: "¿Qué muestra?" y puntos de la comunidad
+// ---------------------------------------------------------------------
+
+function abrirFicha(titulo, partes) {
+  $('ficha-titulo').textContent = titulo;
+  $('ficha-cuerpo').replaceChildren(...partes);
+  $('ficha').showModal();
+}
+
+function seccion(titulo, texto, clase) {
+  const caja = el('div');
+  caja.append(el('h3', null, titulo), el('p', clase, texto));
+  return caja;
+}
+
+function abrirFichaCapa(capa) {
+  const i = capa.info || {};
+  const partes = [];
+  if (capa.proximamente) partes.push(seccion('Estado', 'Esta capa todavía no tiene datos. Está en preparación.', 'cuidado'));
+  if (i.que) partes.push(seccion('Qué muestra', i.que));
+  if (i.como) partes.push(seccion('Cómo lo ve el satélite', i.como, 'atlas'));
+  if (i.leer) partes.push(seccion('Cómo leerla', i.leer));
+  if (capa.años) {
+    let años = 'De ' + capa.años[0] + ' a ' + capa.años[capa.años.length - 1] + '.';
+    if (capa.fechas) años += ' Se puede elegir época de lluvias (marzo) o seca (agosto).';
+    partes.push(seccion('Años', años));
+  }
+  if (i.cuidado) partes.push(seccion('Para tener en cuenta', i.cuidado, 'cuidado'));
+  if (i.fuente) partes.push(seccion('De dónde salen los datos', i.fuente, 'fuente'));
+  abrirFicha(capa.nombre, partes);
+}
+
+function abrirFichaGlaciar(p) {
+  abrirFicha(p.tipo, [
+    seccion('Qué es', 'Hielo cubierto por roca y sedimentos que se mueve muy despacio cuesta abajo. Guarda agua y la va soltando de a poco, sobre todo en la época seca.', 'atlas'),
+    seccion('Este glaciar', `Ocupa unas ${coma(p.km2 * 100, 1)} hectáreas, entre los ${p.alt_min.toLocaleString('es-AR')} y los ${p.alt_max.toLocaleString('es-AR')} metros de altura. Mapeado con una imagen de ${p.fecha}.`),
+    seccion('Protección', 'Los glaciares y el ambiente periglacial están protegidos por la Ley de Glaciares (26.639).', 'cuidado'),
+    seccion('De dónde salen los datos', 'Inventario Nacional de Glaciares (IANIGLA-CONICET), publicado en GLIMS.', 'fuente')
+  ]);
+}
+
+function abrirFichaPunto(p) {
+  const partes = p.ejemplo ? [el('span', 'ejemplo', 'Dato de ejemplo, inventado')] : [];
+  partes.push(seccion('Fecha', p.fecha));
+  partes.push(seccion('Qué se midió', p.dato, 'dato'));
+  partes.push(seccion('Qué quiere decir', p.explica, 'atlas'));
+  partes.push(seccion('Quién lo registró', p.monitor, 'fuente'));
+  abrirFicha(p.titulo, partes);
+}
+
+// ---------------------------------------------------------------------
+// "¿Qué pasó en este lugar?": Yaku lee los datos donde se toca el mapa
+// y los cuenta con palabras. Las lecturas son aproximadas.
+// ---------------------------------------------------------------------
+
+const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+const coma = (n, dec = 2) => n.toFixed(dec).replace('.', ',');
+
+// De dónde leer una capa en un lugar: una imagen y los límites que cubre
+function fuenteLectura(capa, año, estacion, [lon, lat]) {
+  if (capa.imagen) return { url: urlDe(capa, año, estacion), limites: capa.imagen.limites };
+  if (LOCAL) {
+    const datos = (LOCAL.lectura && LOCAL.lectura[capa.id]) || LOCAL.capas[capa.id];
+    return { url: datos.plantilla.replace('{año}', año).replace('{estacion}', estacion), limites: datos.limites };
+  }
+  // En vivo: la tesela que contiene el lugar
+  const z = Math.min(capa.maxzoom || 12, 12);
+  const n = 2 ** z;
+  const x = Math.floor(((lon + 180) / 360) * n);
+  const y = Math.floor(((1 - mercY(lat) / Math.PI) / 2) * n);
+  const lonDe = (i) => (i / n) * 360 - 180;
+  const latDe = (j) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
+  const url = urlDe(capa, año, estacion).replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  return { url, limites: [lonDe(x), latDe(y + 1), lonDe(x + 1), latDe(y)] };
+}
+
+const imagenes = new Map();
+function cargarImagen(url) {
+  if (!imagenes.has(url)) {
+    imagenes.set(url, new Promise((listo) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => listo(img);
+      img.onerror = () => listo(null);
+      img.src = url;
+    }));
+  }
+  return imagenes.get(url);
+}
+
+const lienzo = document.createElement('canvas');
+lienzo.width = lienzo.height = 3;
+const pincel = lienzo.getContext('2d', { willReadFrequently: true });
+
+// Colores de los 9 píxeles alrededor del lugar
+async function leerPixeles(fuente, [lon, lat]) {
+  const img = await cargarImagen(fuente.url);
+  if (!img) return [];
+  const [o, s, e, n] = fuente.limites;
+  const px = Math.floor(((lon - o) / (e - o)) * img.width);
+  const py = Math.floor(((mercY(n) - mercY(lat)) / (mercY(n) - mercY(s))) * img.height);
+  if (px < 0 || py < 0 || px >= img.width || py >= img.height) return [];
+  pincel.clearRect(0, 0, 3, 3);
+  pincel.drawImage(img, px - 1, py - 1, 3, 3, 0, 0, 3, 3);
+  const d = pincel.getImageData(0, 0, 3, 3).data;
+  const colores = [];
+  for (let i = 0; i < d.length; i += 4) colores.push([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+  return colores;
+}
+
+// Cómo pasar de un color a un número, según la capa
+const LECTORES = {
+  // Azul = más veces con agua (la transparencia también crece con el agua). Sin color = nunca hubo agua
+  agua_frecuencia: ([, , b, a]) => (a > 0 ? (b / 255) * 100 : 0),
+  // Rojo = menos agua que antes, verde = más. Negativo = pérdida
+  agua_cambio: ([r, g, , a]) => {
+    if (a < 40) return null;
+    if (r === g) return 0;
+    return r > g ? -(r / 255) * 100 : (g / 255) * 100;
+  },
+  // Capas de Earth Engine: se leen sus propios colores
+  agua_s2: ([, , , a]) => (a > 0 ? 1 : 0),
+  // 1 = agua nueva en la seca (naranja), 2 = agua de la seca que ya no está (violeta), 0 = sin cambio
+  cambio_seca: ([r, , b, a]) => (a < 40 ? 0 : r > b ? 1 : 2),
+  vega_s2: ([r, g, b, a]) => {
+    if (!a) return null; // no es vega
+    const clases = [[180, 96, 42], [217, 164, 65], [46, 139, 87]]; // sin pasto, seca, verde
+    const dist = clases.map(([cr, cg, cb]) => Math.abs(r - cr) + Math.abs(g - cg) + Math.abs(b - cb));
+    return dist.indexOf(Math.min(...dist));
+  },
+  // En el artefacto: imagen de valores en grises. En vivo: tabla oficial de colores de la NASA
+  ndvi: ([r, g, b, a]) => {
+    if (LOCAL) return r === 255 ? null : (r - 50) / 200;
+    if (!a) return null;
+    const valor = COLORES_NDVI[(r << 16) | (g << 8) | b];
+    return valor === undefined ? null : valor;
+  }
+};
+
+async function leerValor(capa, año, estacion, lugar) {
+  const valores = (await leerPixeles(fuenteLectura(capa, año, estacion, lugar), lugar))
+    .map(LECTORES[capa.lectura])
+    .filter((v) => v != null);
+  return valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null;
+}
+
+// --- Las frases ---
+
+function frasesAgua(frecuencia, cambio) {
+  const frases = [];
+  if (frecuencia == null) return frases;
+  const f = Math.round(frecuencia);
+  if (f >= 75) frases.push(`Casi siempre hubo agua acá: aparece en el ${f} % de las imágenes de 1984 a 2021.`);
+  else if (f >= 25) frases.push(`Hubo agua parte del tiempo: aparece en el ${f} % de las imágenes de 1984 a 2021.`);
+  else if (f >= 1) frases.push(`Hubo agua pocas veces (${f} % de las imágenes), por ejemplo después de lluvias fuertes.`);
+  else if (cambio != null && cambio <= -10) frases.push('Hoy casi no se ve agua en este lugar, pero antes había más.');
+  else frases.push('Los satélites no vieron agua en este lugar entre 1984 y 2021.');
+
+  if (cambio != null && Math.abs(cambio) >= 10) {
+    const c = Math.round(Math.abs(cambio));
+    const fuerza = c >= 60 ? 'fuerte' : c >= 25 ? 'moderada' : 'leve';
+    if (cambio < 0) {
+      frases.push(`Acá se perdió agua. Comparando 1984–1999 con 2000–2021, el agua aparece menos seguido: una baja ${fuerza}, de cerca del ${c} %.`);
+    } else {
+      frases.push(`Acá hay más agua que antes: una suba ${fuerza}, de cerca del ${c} %. Puede ser por lluvias, o por piletas o canales nuevos. Conviene mirarlo en la imagen del satélite.`);
+    }
+  } else if (f >= 1) {
+    frases.push('La cantidad de agua no cambió mucho entre 1984–1999 y 2000–2021.');
+  }
+  return frases;
+}
+
+// Calibrado para la Puna: el verdor típico de la estepa ronda 0,14 y las vegas superan 0,25
+function estadoVerdor(v) {
+  if (v == null) return 'sin vegetación que se pueda medir (puede ser agua, sal o suelo desnudo)';
+  if (v >= 0.25) return 'verde, con vegetación viva, como una vega o un pastizal denso';
+  if (v >= 0.15) return 'con pasto ralo, como la estepa de la Puna';
+  return 'casi sin vegetación';
+}
+
+const promedio = (vals) => {
+  const ok = vals.filter((v) => v != null);
+  return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
+};
+
+function frasesVerdor(serie) {
+  const frases = [];
+  const lluvias = serie.lluvias;
+  const ultimo = [...lluvias].reverse().find(([, v]) => v != null);
+  if (!ultimo) {
+    frases.push('No hay vegetación medible en este lugar en ningún año. Puede ser agua, sal o suelo desnudo.');
+    return frases;
+  }
+  frases.push(`En la época de lluvias de ${ultimo[0]}, este lugar se ve ${estadoVerdor(ultimo[1])} (verdor ${coma(ultimo[1])}).`);
+
+  const antes = promedio(lluvias.filter(([a]) => a <= 2005).map(([, v]) => v));
+  const ahora = promedio(lluvias.filter(([a]) => a >= lluvias[lluvias.length - 1][0] - 4).map(([, v]) => v));
+  // Con tan poca vegetación, los cambios son ruido de la medición
+  if (Math.max(antes || 0, ahora || 0) < 0.12) {
+    frases.push('Acá casi no hay vegetación en ningún año, así que el satélite no puede decir si cambió.');
+    return frases;
+  }
+  if (antes != null && ahora != null) {
+    const cambio = Math.round(((ahora - antes) / antes) * 100);
+    if (cambio <= -10) frases.push(`El verdor bajó: en los últimos 5 años es un ${-cambio} % menor que en 2001–2005, en época de lluvias.`);
+    else if (cambio >= 10) frases.push(`El verdor subió: en los últimos 5 años es un ${cambio} % mayor que en 2001–2005, en época de lluvias.`);
+    else frases.push('El verdor de los últimos 5 años es parecido al de 2001–2005, en época de lluvias.');
+  }
+  const conDato = lluvias.filter(([, v]) => v != null);
+  if (conDato.length > 5) {
+    const peor = conDato.reduce((m, x) => (x[1] < m[1] ? x : m));
+    frases.push(`El año con menos verdor en época de lluvias fue ${peor[0]}.`);
+  }
+  return frases;
+}
+
+// --- El gráfico del verdor: dos líneas, una por época ---
+
+const SVG = 'http://www.w3.org/2000/svg';
+function svg(etiqueta, atributos, texto) {
+  const e = document.createElementNS(SVG, etiqueta);
+  for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v);
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+// Gráfico de dos líneas (lluvias y seca). Sirve para el verdor y, con otras opciones, para los km² de agua
+function graficoVerdor(serie, opciones = {}) {
+  const o = {
+    paso: 0.1, decimales: 2, techoMin: 0.3, sufijo: '',
+    lluvias: 'Lluvias (marzo)', seca: 'Seca (agosto)',
+    aria: 'Verdor de este lugar de 2001 a 2026, en época de lluvias y seca',
+    ...opciones
+  };
+  const caja = el('figure', 'grafico');
+  const leyenda = el('div', 'grafico-leyenda');
+  for (const est of ['lluvias', 'seca']) {
+    const item = el('span');
+    item.append(el('i', 'linea ' + est), o[est]);
+    leyenda.append(item);
+  }
+  caja.append(leyenda);
+
+  const W = 340, H = 170, m = { izq: 34, der: 56, arr: 10, aba: 24 };
+  const años = serie.lluvias.map(([a]) => a);
+  const todos = [...serie.lluvias, ...serie.seca].map(([, v]) => v).filter((v) => v != null);
+  const techo = Math.max(o.techoMin, Math.ceil((Math.max(...todos, 0) + o.paso / 2) / o.paso) * o.paso);
+  const fmt = (v) => coma(v, o.decimales) + o.sufijo;
+  const x = (a) => m.izq + ((a - años[0]) / (años[años.length - 1] - años[0])) * (W - m.izq - m.der);
+  const y = (v) => H - m.aba - (v / techo) * (H - m.arr - m.aba);
+
+  const dibujo = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.aria });
+  for (let v = 0; v <= techo + o.paso / 100; v += o.paso) {
+    dibujo.append(svg('line', { x1: m.izq, x2: W - m.der, y1: y(v), y2: y(v), class: 'grilla' }));
+    dibujo.append(svg('text', { x: m.izq - 6, y: y(v) + 4, class: 'eje', 'text-anchor': 'end' }, coma(v, o.paso < 1 ? 1 : 0)));
+  }
+  const marcas = años.filter((a) => a === años[0] || a === años[años.length - 1] || (a % 10 === 0 && a - años[0] > 3 && años[años.length - 1] - a > 3));
+  for (const a of marcas) {
+    dibujo.append(svg('text', { x: x(a), y: H - 6, class: 'eje', 'text-anchor': 'middle' }, a));
+  }
+  const rotulos = [];
+  for (const [estacion, nombre] of [['seca', 'Seca'], ['lluvias', 'Lluvias']]) {
+    let d = '';
+    let sigue = false;
+    for (const [a, v] of serie[estacion]) {
+      if (v == null) { sigue = false; continue; }
+      d += `${sigue ? 'L' : 'M'}${x(a).toFixed(1)},${y(v).toFixed(1)}`;
+      sigue = true;
+    }
+    dibujo.append(svg('path', { d, class: 'serie ' + estacion }));
+    const ultimo = [...serie[estacion]].reverse().find(([, v]) => v != null);
+    if (ultimo) {
+      dibujo.append(svg('circle', { cx: x(ultimo[0]), cy: y(ultimo[1]), r: 4, class: 'punto-final ' + estacion }));
+      rotulos.push({ nombre, x: x(ultimo[0]) + 8, y: y(ultimo[1]) + 4 });
+    }
+  }
+  // Si los dos nombres quedan encimados, se separan
+  if (rotulos.length === 2 && Math.abs(rotulos[0].y - rotulos[1].y) < 13) {
+    const [arriba, abajo] = rotulos[0].y <= rotulos[1].y ? rotulos : [rotulos[1], rotulos[0]];
+    const medio = (arriba.y + abajo.y) / 2;
+    arriba.y = medio - 7;
+    abajo.y = medio + 7;
+  }
+  rotulos.forEach((r) => dibujo.append(svg('text', { x: r.x, y: r.y, class: 'rotulo' }, r.nombre)));
+
+  // Pasar el dedo o el mouse: año y valores
+  const guia = svg('line', { y1: m.arr, y2: H - m.aba, class: 'guia', visibility: 'hidden' });
+  dibujo.append(guia);
+  const tapa = svg('rect', { x: m.izq, y: 0, width: W - m.izq - m.der, height: H, fill: 'transparent' });
+  dibujo.append(tapa);
+  const globo = el('div', 'globo');
+  globo.hidden = true;
+  const mostrar = (ev) => {
+    const r = dibujo.getBoundingClientRect();
+    const xs = ((ev.clientX - r.left) / r.width) * W;
+    const a = añoCercano(años, años[0] + ((xs - m.izq) / (W - m.izq - m.der)) * (años[años.length - 1] - años[0]));
+    const valor = (est) => { const p = serie[est].find(([b]) => b === a); return p && p[1] != null ? fmt(p[1]) : 'sin dato'; };
+    guia.setAttribute('x1', x(a));
+    guia.setAttribute('x2', x(a));
+    guia.setAttribute('visibility', 'visible');
+    globo.hidden = false;
+    globo.replaceChildren(el('b', null, a), el('span', null, 'Lluvias: ' + valor('lluvias')), el('span', null, 'Seca: ' + valor('seca')));
+    globo.style.width = o.sufijo ? '150px' : '';
+    globo.style.left = Math.min(r.width - 120, Math.max(0, (x(a) / W) * r.width - 60)) + 'px';
+  };
+  tapa.addEventListener('pointermove', mostrar);
+  tapa.addEventListener('pointerdown', mostrar);
+  tapa.addEventListener('pointerleave', () => { globo.hidden = true; guia.setAttribute('visibility', 'hidden'); });
+
+  const lamina = el('div', 'grafico-lamina');
+  lamina.append(dibujo, globo);
+  caja.append(lamina);
+
+  // Los números, para quien prefiera leerlos
+  const tabla = el('details', 'grafico-tabla');
+  tabla.append(el('summary', null, 'Ver los números'));
+  const t = el('table');
+  t.innerHTML = '<thead><tr><th>Año</th><th>Lluvias</th><th>Seca</th></tr></thead>';
+  const cuerpo = el('tbody');
+  for (const a of años) {
+    const fila = el('tr');
+    const v = (est) => { const p = serie[est].find(([b]) => b === a); return p && p[1] != null ? fmt(p[1]) : '—'; };
+    fila.append(el('td', null, a), el('td', null, v('lluvias')), el('td', null, v('seca')));
+    cuerpo.append(fila);
+  }
+  t.append(cuerpo);
+  tabla.append(t);
+  caja.append(tabla);
+  return caja;
+}
+
+// --- La lluvia ---
+
+// Lluvia de cada año en el punto de la grilla más cercano: [[año, mm], ...]
+function lluviaEn([lon, lat]) {
+  const cerca = (lista, v) => lista.reduce((m, x, i) => (Math.abs(x - v) < Math.abs(lista[m] - v) ? i : m), 0);
+  const i = cerca(LLUVIA.lats, lat) * LLUVIA.lons.length + cerca(LLUVIA.lons, lon);
+  return LLUVIA.años.map((a, k) => [a, LLUVIA.mm[i][k]]);
+}
+
+// Lluvia promedio en los dos períodos que compara la capa "Cambio del agua"
+function lluviaPeriodos(lluvia) {
+  const antes = promedio(lluvia.filter(([a]) => a >= 1984 && a <= 1999).map(([, v]) => v));
+  const despues = promedio(lluvia.filter(([a]) => a >= 2000 && a <= 2021).map(([, v]) => v));
+  return { antes: Math.round(antes), despues: Math.round(despues), cambio: Math.round(((despues - antes) / antes) * 100) };
+}
+
+// Compara la pérdida de agua con la lluvia de los mismos años
+function fraseAguaYLluvia(cambioAgua, lluvia) {
+  const p = lluviaPeriodos(lluvia);
+  let frase = `En esos mismos años, la lluvia promedio pasó de ${p.antes} a ${p.despues} mm por año`;
+  frase += Math.abs(p.cambio) < 5 ? ' (casi igual).' : ` (un ${Math.abs(p.cambio)} % ${p.cambio < 0 ? 'menos' : 'más'}).`;
+  if (cambioAgua <= -25 && p.cambio > -10) {
+    frase += ' El agua bajó mucho más que la lluvia: el clima solo no alcanza para explicarlo. Puede haber otras causas, como el uso del agua o cambios en los ríos y napas que alimentan este lugar.';
+    if (HALLAZGOS.lluvia_era5) frase += ' Ojo: otra fuente de lluvia (ERA5) sí muestra una baja, así que hace falta medir la lluvia en la cuenca para estar seguros.';
+  }
+  else if (cambioAgua <= -25) frase += ' Llovió menos, y eso explica parte de la pérdida de agua.';
+  return frase;
+}
+
+// Las dos fuentes de lluvia (CHIRPS y ERA5) comparadas en los mismos períodos que la capa de agua
+function fraseFuentesLluvia() {
+  const chirps = lluviaPeriodos(lluviaCuenca());
+  if (!HALLAZGOS.lluvia_era5) return '';
+  const era5 = lluviaPeriodos(serieDe(HALLAZGOS.lluvia_era5.años, HALLAZGOS.lluvia_era5.mm));
+  const decir = (c) => (Math.abs(c) < 5 ? 'casi no cambió' : `${c < 0 ? 'bajó' : 'subió'} un ${Math.abs(c)} %`);
+  return `Ojo: las fuentes de lluvia no coinciden. Según CHIRPS, entre 1984–1999 y 2000–2021 la lluvia ${decir(chirps.cambio)}; según otra fuente, ERA5, ${decir(era5.cambio)}. En la Puna hay muy pocas estaciones meteorológicas: para saberlo con certeza hacen falta pluviómetros en la cuenca.`;
+}
+
+// Cambio en % entre 2001–2005 y los últimos 5 años de una serie [[año, valor], ...]
+function cambioPct(serie) {
+  const ultimo = serie[serie.length - 1][0];
+  const antes = promedio(serie.filter(([a]) => a <= 2005).map(([, v]) => v));
+  const ahora = promedio(serie.filter(([a]) => a >= ultimo - 4).map(([, v]) => v));
+  return antes && ahora != null ? Math.round(((ahora - antes) / antes) * 100) : null;
+}
+
+function frasesLluvia(lluvia) {
+  const media = promedio(lluvia.map(([, v]) => v));
+  const seco = lluvia.reduce((m, x) => (x[1] < m[1] ? x : m));
+  const frases = [`Acá llueve en promedio unos ${Math.round(media)} mm por año.`];
+  const c = cambioPct(lluvia);
+  if (c <= -10) frases.push(`En los últimos 5 años llovió un ${-c} % menos que en 2001–2005.`);
+  else if (c >= 10) frases.push(`En los últimos 5 años llovió un ${c} % más que en 2001–2005.`);
+  else frases.push('En los últimos 5 años llovió parecido a 2001–2005.');
+  frases.push(`El año más seco fue ${seco[0]}, con ${seco[1]} mm (de julio de ${seco[0] - 1} a junio de ${seco[0]}).`);
+  return frases;
+}
+
+// Lo que puede significar que el verdor y la lluvia cambien juntos o no
+function fraseInterpretacion(verdor, lluvia) {
+  if (verdor == null || lluvia == null) return '';
+  if (verdor <= -10 && lluvia > -5) return 'El verdor bajó aunque la lluvia no bajó. Eso merece atención: puede haber otra causa, como menos agua en las napas o cambios en el uso del lugar. Hay que revisarlo en el terreno.';
+  if (verdor <= -10) return 'El verdor bajó y también llovió menos: la sequía puede explicar buena parte del cambio, aunque no descarta otras causas.';
+  if (verdor >= 10 && lluvia >= 5) return 'El verdor subió junto con la lluvia: el clima lo explica.';
+  if (verdor >= 10) return 'El verdor subió aunque no llovió más. Puede ser por riego, por un año puntual o por cambios en la vegetación.';
+  if (lluvia <= -10) return 'Aunque llovió menos, el verdor se mantuvo.';
+  return 'El verdor y la lluvia se mantuvieron parecidos.';
+}
+
+// Alerta: el último año está muy por debajo de lo normal para esa época
+function alertasVerdor(serie, lluvia) {
+  const alertas = [];
+  for (const est of ['lluvias', 'seca']) {
+    const base = serie[est].filter(([a, v]) => a <= 2020 && v != null).map(([, v]) => v);
+    const ultimo = [...serie[est]].reverse().find(([, v]) => v != null);
+    if (base.length < 10 || !ultimo || ultimo[0] <= 2020) continue;
+    const media = promedio(base);
+    const desvio = Math.sqrt(promedio(base.map((v) => (v - media) ** 2)));
+    if (media < 0.12 || desvio < 0.005 || (ultimo[1] - media) / desvio > -1.5) continue;
+    let frase = `En ${MES_ESTACION[est]} de ${ultimo[0]} este lugar estuvo bastante más seco que lo normal para la época ${est === 'lluvias' ? 'de lluvias' : 'seca'}.`;
+    const lluviaAño = lluvia.find(([a]) => a === ultimo[0]);
+    const mediaLluvia = promedio(lluvia.map(([, v]) => v));
+    if (lluviaAño) {
+      const dif = Math.round(((lluviaAño[1] - mediaLluvia) / mediaLluvia) * 100);
+      frase += dif <= -15
+        ? ` Ese año llovió un ${-dif} % menos que el promedio: la sequía puede explicarlo.`
+        : ' Ese año la lluvia fue normal o mayor: conviene revisar qué está pasando.';
+    }
+    alertas.push(frase);
+  }
+  return alertas;
+}
+
+function graficoLluvia(lluvia, titulo = 'Lluvia de cada año (mm)') {
+  const caja = el('figure', 'grafico');
+  caja.append(el('div', 'grafico-leyenda', titulo));
+  const W = 340, H = 140, m = { izq: 34, der: 56, arr: 10, aba: 24 };
+  const años = lluvia.map(([a]) => a);
+  const techo = Math.ceil(Math.max(...lluvia.map(([, v]) => v)) / 100) * 100;
+  const media = promedio(lluvia.map(([, v]) => v));
+  const paso = (W - m.izq - m.der) / años.length;
+  const x = (a) => m.izq + (a - años[0]) * paso;
+  const y = (v) => H - m.aba - (v / techo) * (H - m.arr - m.aba);
+  const dibujo = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': titulo });
+  for (let v = 0; v <= techo; v += techo / 4) {
+    dibujo.append(svg('line', { x1: m.izq, x2: W - m.der, y1: y(v), y2: y(v), class: 'grilla' }));
+    dibujo.append(svg('text', { x: m.izq - 6, y: y(v) + 4, class: 'eje', 'text-anchor': 'end' }, Math.round(v)));
+  }
+  const marcas = años.filter((a) => a === años[0] || a === años[años.length - 1] || (a % 10 === 0 && a - años[0] > 3 && años[años.length - 1] - a > 3));
+  for (const a of marcas) {
+    dibujo.append(svg('text', { x: x(a) + paso / 2, y: H - 6, class: 'eje', 'text-anchor': 'middle' }, a));
+  }
+  for (const [a, v] of lluvia) {
+    const alto = Math.max(1, H - m.aba - y(v));
+    dibujo.append(svg('rect', { x: x(a) + 1, y: y(v), width: Math.max(1, paso - 2), height: alto, rx: 1.5, class: 'barra' + (v < media * 0.8 ? ' seca' : '') }));
+  }
+  dibujo.append(svg('line', { x1: m.izq, x2: W - m.der, y1: y(media), y2: y(media), class: 'media' }));
+  dibujo.append(svg('text', { x: W - m.der + 6, y: y(media) + 4, class: 'rotulo' }, 'Promedio'));
+
+  const globo = el('div', 'globo');
+  globo.hidden = true;
+  const tapa = svg('rect', { x: m.izq, y: 0, width: W - m.izq - m.der, height: H, fill: 'transparent' });
+  dibujo.append(tapa);
+  const mostrar = (ev) => {
+    const r = dibujo.getBoundingClientRect();
+    const xs = ((ev.clientX - r.left) / r.width) * W;
+    const k = Math.max(0, Math.min(años.length - 1, Math.floor((xs - m.izq) / paso)));
+    globo.hidden = false;
+    globo.replaceChildren(el('b', null, años[k]), el('span', null, lluvia[k][1] + ' mm'), el('span', null, `jul ${años[k] - 1} – jun ${años[k]}`));
+    globo.style.left = Math.min(r.width - 120, Math.max(0, ((x(años[k]) + paso / 2) / W) * r.width - 60)) + 'px';
+  };
+  tapa.addEventListener('pointermove', mostrar);
+  tapa.addEventListener('pointerdown', mostrar);
+  tapa.addEventListener('pointerleave', () => (globo.hidden = true));
+  const lamina = el('div', 'grafico-lamina');
+  lamina.append(dibujo, globo);
+  caja.append(lamina);
+  caja.append(el('p', 'nota-grafico', 'Las barras más claras son los años con menos lluvia (un 20 % o más por debajo del promedio).'));
+  return caja;
+}
+
+// --- Compartir: copia la lectura como texto, para mandar por WhatsApp ---
+
+function botonCompartir(titulo, bloques) {
+  const boton = el('button', 'boton-compartir', 'Copiar para compartir');
+  boton.type = 'button';
+  boton.addEventListener('click', () => {
+    const texto = ['Yaku · Ojos del Territorio', titulo, '',
+      ...bloques.flatMap(([t, frases]) => [t.toUpperCase(), ...frases.map((f) => '- ' + f), '']),
+      'Lectura automática y aproximada de imágenes satelitales. Hay que confirmarla en el terreno y con la comunidad.'].join('\n');
+    const listo = () => { boton.textContent = 'Copiado. Ya lo podés pegar en WhatsApp'; };
+    const respaldo = () => {
+      const area = el('textarea', 'copia-manual');
+      area.value = texto;
+      area.readOnly = true;
+      boton.replaceWith(el('p', 'fuente', 'Seleccioná el texto y copialo:'), area);
+      area.select();
+    };
+    try {
+      navigator.clipboard.writeText(texto).then(listo, respaldo);
+    } catch (e) {
+      respaldo();
+    }
+  });
+  return boton;
+}
+
+// --- Con detalle de 10 m: las capas de Earth Engine (Sentinel-2, 2019–2026) ---
+
+const NOMBRE_CLASE = ['sin pasto', 'vega seca', 'vega verde'];
+
+async function leerSentinel(lugar) {
+  const vegas = capaPorId('vegas_3');
+  const agua = capaPorId('agua_estacion');
+  const cambios = capaPorId('cambios_seca');
+  const filas = await Promise.all(AÑOS_EE.flatMap((a) => ['lluvias', 'seca'].map(async (est) => ({
+    a, est,
+    vega: await leerValor(vegas, a, est, lugar),
+    agua: await leerValor(agua, a, est, lugar)
+  }))));
+  filas.sort((p, q) => p.a - q.a || (p.est === 'lluvias' ? -1 : 1));
+  // El cambio se lee como el valor más repetido de los 9 píxeles, no como promedio
+  const colores = await leerPixeles(fuenteLectura(cambios, null, null, lugar), lugar);
+  const votos = [0, 0, 0];
+  colores.map(LECTORES.cambio_seca).forEach((v) => votos[v]++);
+  filas.cambio = votos[1] >= 3 ? 1 : votos[2] >= 3 ? 2 : 0;
+  return filas;
+}
+
+function frasesSentinel(filas, frecuenciaHistorica) {
+  const frases = [];
+  const clase = (f) => (f.vega == null ? null : Math.round(f.vega));
+  const lluvias = filas.filter((f) => f.est === 'lluvias' && f.vega != null);
+  if (lluvias.length) {
+    const ultima = (est) => [...filas].reverse().find((f) => f.est === est && f.vega != null);
+    const l = ultima('lluvias');
+    const s = ultima('seca');
+    let frase = `Este lugar es parte de una vega. En las lluvias de ${l.a} estaba como ${NOMBRE_CLASE[clase(l)]}`;
+    frase += s ? `, y en la seca de ${s.a}, como ${NOMBRE_CLASE[clase(s)]}.` : '.';
+    frases.push(frase);
+    const verdes = lluvias.filter((f) => clase(f) === 2).length;
+    frases.push(`Estuvo verde en ${verdes} de las ${lluvias.length} épocas de lluvias desde 2019.`);
+    const antes = promedio(lluvias.filter((f) => f.a <= 2021).map((f) => f.vega));
+    const ahora = promedio(lluvias.filter((f) => f.a >= 2024).map((f) => f.vega));
+    if (antes != null && ahora != null && ahora - antes <= -0.7) frases.push('La vega empeoró: en las lluvias de los últimos años está más seca que en 2019–2021. Vale la pena ir a ver qué pasó.');
+    else if (antes != null && ahora != null && ahora - antes >= 0.7) frases.push('La vega mejoró: en las lluvias de los últimos años está más verde que en 2019–2021.');
+  }
+  if (filas.cambio === 1) frases.push('En la época seca de 2024–2026 apareció agua acá, donde en 2019–2021 no había. Puede ser una pileta, un pozo o una obra: conviene ir a ver.');
+  if (filas.cambio === 2) frases.push('El agua que había acá en la época seca de 2019–2021 ya no está en 2024–2026.');
+  const conAgua = filas.filter((f) => f.agua != null && f.agua >= 0.5);
+  if (conAgua.length) {
+    const u = conAgua[conAgua.length - 1];
+    frases.push(`Hubo agua en ${conAgua.length} de las ${filas.length} épocas entre 2019 y 2026. La última vez: época ${u.est === 'lluvias' ? 'de lluvias' : 'seca'} de ${u.a}.`);
+    if (u.a <= 2024) frases.push(`Desde ${u.a} no se volvió a ver agua en este lugar.`);
+  } else if (frecuenciaHistorica != null && frecuenciaHistorica >= 5) {
+    frases.push('Desde 2019 no se vio agua en este lugar, aunque entre 1984 y 2021 sí hubo agua algunas veces.');
+  }
+  return frases;
+}
+
+// --- Juntar todo en la ficha ---
+
+let marcador = null;
+let lecturaActual = 0;
+
+async function contarLugar(mapa, lugar) {
+  $('pista').hidden = true;
+  if (!marcador) marcador = new maplibregl.Marker({ color: '#e0a82e' });
+  marcador.setLngLat(lugar).addTo(mapa);
+  const turno = ++lecturaActual;
+  abrirFicha('¿Qué pasó en este lugar?', [el('p', 'cargando', 'Leyendo lo que vieron los satélites…')]);
+
+  const agua40 = capaPorId('agua_40');
+  const cambio = capaPorId('agua_cambio');
+  const verdor = capaPorId('verdor');
+  const [frecuencia, delta] = await Promise.all([
+    leerValor(agua40, null, null, lugar),
+    leerValor(cambio, null, null, lugar)
+  ]);
+  const serie = { lluvias: [], seca: [] };
+  await Promise.all(verdor.años.flatMap((a) =>
+    ['lluvias', 'seca'].map(async (est) => serie[est].push([a, await leerValor(verdor, a, est, lugar)]))
+  ));
+  serie.lluvias.sort((p, q) => p[0] - q[0]);
+  serie.seca.sort((p, q) => p[0] - q[0]);
+  const sentinel = await leerSentinel(lugar);
+  if (turno !== lecturaActual || !$('ficha').open) return; // se tocó otro lugar o se cerró la ficha
+
+  const lluviaLarga = lluviaEn(lugar); // desde 1984
+  const lluvia = lluviaLarga.filter(([a]) => a >= 2001); // mismos años que el verdor
+  const hayVerdor = serie.lluvias.some(([, v]) => v != null && v >= 0.12);
+  const bloques = [];
+  const alertas = hayVerdor ? alertasVerdor(serie, lluvia) : [];
+  if (alertas.length) bloques.push(['Atención', alertas]);
+  const agua = frasesAgua(frecuencia, delta);
+  if (delta != null && delta <= -10) agua.push(fraseAguaYLluvia(delta, lluviaLarga));
+  if (agua.length) bloques.push(['El agua', agua]);
+  const detalle = frasesSentinel(sentinel, frecuencia);
+  if (detalle.length) bloques.push(['Con detalle de 10 metros (2019–2026)', detalle]);
+  bloques.push(['El verdor del pasto', frasesVerdor(serie)]);
+  bloques.push(['La lluvia', frasesLluvia(lluvia)]);
+  const lectura = hayVerdor ? fraseInterpretacion(cambioPct(serie.lluvias), cambioPct(lluvia)) : '';
+  if (lectura) bloques.push(['Qué puede significar', [lectura]]);
+
+  const partes = [];
+  for (const [titulo, frases] of bloques) {
+    const caja = seccionLista(titulo, frases);
+    if (titulo === 'Atención') caja.classList.add('alerta');
+    partes.push(caja);
+    if (titulo === 'El verdor del pasto' && serie.lluvias.some(([, v]) => v != null)) partes.push(graficoVerdor(serie));
+    if (titulo === 'La lluvia') partes.push(graficoLluvia(lluvia));
+  }
+  partes.push(seccion('Para tener en cuenta',
+    'Estas lecturas son automáticas y aproximadas. El verdor de 26 años se mide en cuadritos de 250 metros, que mezclan vega, suelo y piedra; el detalle de 10 metros existe desde 2019. La lluvia sale de CHIRPS (satélites y estaciones), resumida en cuadros de unos 25 km. Lo que dice el satélite hay que confirmarlo en el terreno y con la comunidad.',
+    'cuidado'));
+  const ubicacion = `Latitud ${coma(lugar[1], 4)}, longitud ${coma(lugar[0], 4)}`;
+  partes.push(seccion('Ubicación', ubicacion, 'fuente'));
+  partes.push(botonCompartir('Lugar: ' + ubicacion, bloques));
+  $('ficha-cuerpo').replaceChildren(...partes);
+}
+
+function seccionLista(titulo, frases) {
+  const caja = el('div');
+  const lista = el('ul', 'frases');
+  frases.forEach((f) => lista.append(el('li', null, f)));
+  caja.append(el('h3', null, titulo), lista);
+  return caja;
+}
+
+// ---------------------------------------------------------------------
+// Resumen de la cuenca: lo que muestran los datos en toda la zona
+// ---------------------------------------------------------------------
+
+const serieDe = (años, valores) => años.map((a, i) => [a, valores[i]]);
+const cambioVerdorCuenca = () => cambioPct(serieDe(HALLAZGOS.verdor.años, HALLAZGOS.verdor.lluvias));
+const lluviaCuenca = () => serieDe(HALLAZGOS.lluvia.años, HALLAZGOS.lluvia.mm);
+const lluviaCuenca2001 = () => lluviaCuenca().filter(([a]) => a >= 2001);
+const cambioLluviaCuenca = () => cambioPct(lluviaCuenca2001());
+
+function fraseVerdorCuenca() {
+  const c = cambioVerdorCuenca();
+  const zona = `En las vegas y pastizales más verdes de la cuenca (unos ${HALLAZGOS.verdor.km2} km²)`;
+  if (c <= -10) return `${zona}, el verdor de los últimos 5 años en época de lluvias es un ${-c} % menor que en 2001–2005.`;
+  if (c >= 10) return `${zona}, el verdor de los últimos 5 años en época de lluvias es un ${c} % mayor que en 2001–2005.`;
+  return `${zona}, el verdor de los últimos 5 años en época de lluvias es parecido al de 2001–2005.`;
+}
+
+function fraseLluviaCuenca() {
+  const c = cambioLluviaCuenca();
+  if (c <= -10) return `En los últimos 5 años llovió un ${-c} % menos que en 2001–2005.`;
+  if (c >= 10) return `En los últimos 5 años llovió un ${c} % más que en 2001–2005.`;
+  return 'En los últimos 5 años llovió parecido a 2001–2005.';
+}
+
+// El año con menos lluvia en la cuenca
+function añoMasSeco() {
+  return lluviaCuenca2001().reduce((m, x) => (x[1] < m[1] ? x : m))[0];
+}
+
+function frasesAguaZona(z, nombre) {
+  const km = (v) => (v < 1 ? 'menos de 1 km²' : `unos ${coma(v, 0)} km²`);
+  const frases = [`Los satélites vieron agua alguna vez en ${km(z.km2_alguna_vez)} de ${nombre}. Con agua la mayor parte del tiempo: ${km(z.km2_frecuente)}.`];
+  if (z.pct_perdida >= z.pct_ganancia) frases.push(`En el ${z.pct_perdida} % de esa superficie el agua aparece menos seguido que en 1984–1999, y en el ${z.pct_ganancia} % aparece más.`);
+  else frases.push(`En el ${z.pct_ganancia} % de esa superficie el agua aparece más seguido que en 1984–1999, y en el ${z.pct_perdida} % aparece menos.`);
+  return frases;
+}
+
+function frasesAguaEE() {
+  const frases = [];
+  for (const [clave, nombre] of [['guayatayoc', 'la Laguna de Guayatayoc'], ['salinas', 'Salinas Grandes']]) {
+    const z = HALLAZGOS_EE.agua[clave];
+    const años = HALLAZGOS_EE.años;
+    const ultimo = z.lluvias[z.lluvias.length - 1];
+    const antes = promedio(z.lluvias.slice(0, -1));
+    const max = Math.max(...z.lluvias);
+    const min = Math.min(...z.lluvias);
+    let frase = `En las lluvias de ${años[años.length - 1]}, ${nombre} tuvo unos ${coma(ultimo, 1)} km² de agua; el promedio de las lluvias de 2019 a ${años[años.length - 2]} fue ${coma(antes, 1)} km².`;
+    frase += ` El año con más agua fue ${años[z.lluvias.indexOf(max)]} (${coma(max, 1)} km²) y el de menos, ${años[z.lluvias.indexOf(min)]} (${coma(min, 1)} km²).`;
+    frases.push(frase);
+  }
+  frases.push('En la época seca casi toda el agua desaparece: es normal en la Puna, pero hay que seguirla año a año.');
+  return frases;
+}
+
+function frasesVegasEE() {
+  // Porcentajes y no km²: el tamaño del píxel de estas imágenes agranda las vegas, que son franjas angostas,
+  // pero no cambia qué parte de ellas está verde, seca o sin pasto
+  const v = HALLAZGOS_EE.vegas.lluvias;
+  const años = HALLAZGOS_EE.años;
+  const pct = (k) => {
+    const total = v.verde[k] + v.seca[k] + v.sin_pasto[k];
+    return { verde: Math.round((100 * v.verde[k]) / total), seca: Math.round((100 * v.seca[k]) / total), nada: Math.round((100 * v.sin_pasto[k]) / total) };
+  };
+  const n = años.length - 1;
+  const hoy = pct(n);
+  const verdes = años.map((_, k) => pct(k).verde);
+  const mejor = verdes.indexOf(Math.max(...verdes));
+  const peor = verdes.indexOf(Math.min(...verdes));
+  return [
+    `En las lluvias de ${años[n]}, el ${hoy.verde} % de las vegas de la cuenca estaba verde, el ${hoy.seca} % seca y el ${hoy.nada} % sin pasto.`,
+    `Desde 2019, el año con más vegas verdes fue ${años[mejor]} (${verdes[mejor]} %) y el de menos, ${años[peor]} (${verdes[peor]} %).`
+  ];
+}
+
+function abrirResumen() {
+  const h = HALLAZGOS;
+  const bloques = [
+    ['Laguna de Guayatayoc', [...frasesAguaZona(h.agua.guayatayoc, 'la laguna y su entorno'),
+      fraseAguaYLluvia(-h.agua.guayatayoc.pct_perdida, lluviaCuenca()), fraseFuentesLluvia()].filter(Boolean)],
+    ['Salinas Grandes', [...frasesAguaZona(h.agua.salinas, 'la salina y su entorno'), 'En la salina, la costra de sal húmeda puede confundirse con agua poco profunda.']],
+    ['Las vegas y el pasto', [fraseVerdorCuenca()]],
+    ['La lluvia', [`En la cuenca llueve en promedio unos ${Math.round(promedio(h.lluvia.mm))} mm por año.`, fraseLluviaCuenca(), `Desde 2001, el año más seco fue ${añoMasSeco()}.`]]
+  ];
+  const lectura = fraseInterpretacion(cambioVerdorCuenca(), cambioLluviaCuenca());
+  if (lectura) bloques.push(['Qué puede significar', [lectura]]);
+  bloques.splice(2, 0, ['El agua de la laguna año por año (2019–2026)', frasesAguaEE()], ['Las vegas con detalle de 10 metros', frasesVegasEE()]);
+  bloques.push(['Glaciares', [`En la cuenca hay ${GLACIARES.features.length} glaciares de escombros registrados en el inventario nacional, que suman unos ${coma(GLACIARES.features.reduce((t, f) => t + f.properties.km2, 0), 1)} km². Son reservas de agua protegidas por la Ley de Glaciares (26.639).`]]);
+  if (typeof HALLAZGOS_EXTRA !== 'undefined' && HALLAZGOS_EXTRA.cambios_seca) {
+    const c = HALLAZGOS_EXTRA.cambios_seca;
+    bloques.push(['Cambios para revisar', [`En la época seca de 2024–2026 apareció agua en unos ${coma(c.km2_nueva, 1)} km² donde en 2019–2021 no había, y dejó de haber agua en unos ${coma(c.km2_perdida, 1)} km². Las manchas naranjas de la capa "Cambios para revisar" son lugares para ir a ver.`]]);
+  }
+  if (typeof HALLAZGOS_EXTRA !== 'undefined' && HALLAZGOS_EXTRA.nieve) {
+    // La nieve que dura es poca y cambia mucho de un año a otro: se nombran los inviernos con más nieve
+    const n = HALLAZGOS_EXTRA.nieve;
+    const nevados = n.años.map((a, k) => [a, n.km2_30pct[k]]).filter(([, v]) => v >= 20).sort((p, q) => q[1] - p[1]);
+    bloques.push(['La nieve', [
+      'En la mayoría de los inviernos la nieve dura pocos días: casi no hay lugares con nieve más del 30 % del tiempo.',
+      nevados.length
+        ? `Los inviernos con más nieve fueron ${nevados.slice(0, 5).map(([a]) => a).join(', ')}. En esos años la nieve que se derritió en primavera alimentó ríos, vegas y napas.`
+        : 'Desde 2001 no hubo inviernos con mucha nieve.'
+    ]]);
+  }
+
+
+  const partes = [];
+  for (const [titulo, frases] of bloques) {
+    partes.push(seccionLista(titulo, frases));
+    if (titulo.startsWith('El agua de la laguna')) {
+      const g = HALLAZGOS_EE.agua.guayatayoc;
+      partes.push(graficoVerdor({ lluvias: serieDe(HALLAZGOS_EE.años, g.lluvias), seca: serieDe(HALLAZGOS_EE.años, g.seca) },
+        { paso: 10, decimales: 1, techoMin: 10, sufijo: ' km²', lluvias: 'Lluvias (ene–mar)', seca: 'Seca (jun–sep)', aria: 'Superficie de agua de la Laguna de Guayatayoc de 2019 a 2026, en km²' }));
+    }
+    if (titulo === 'Las vegas y el pasto') {
+      partes.push(graficoVerdor({ lluvias: serieDe(h.verdor.años, h.verdor.lluvias), seca: serieDe(h.verdor.años, h.verdor.seca) }));
+    }
+    if (titulo === 'La lluvia') partes.push(graficoLluvia(lluviaCuenca(), 'Lluvia de cada año en la cuenca desde 1984 (mm)'));
+  }
+  partes.push(seccion('Para tener en cuenta',
+    'Es un resumen automático. El agua sale de Landsat (1984–2021) y Sentinel-2 (2019–2026), el verdor de MODIS (2001–2026) y la lluvia de CHIRPS. La causa de un cambio no se puede saber solo con el satélite: hace falta el conocimiento de las comunidades y mediciones en el terreno.',
+    'cuidado'));
+  partes.push(botonCompartir('Resumen de la cuenca de Salinas Grandes y Guayatayoc', bloques));
+  abrirFicha('Lo que muestran los datos de la cuenca', partes);
+}
+
+// ---------------------------------------------------------------------
+// Acerca de Yaku
+// ---------------------------------------------------------------------
+
+function abrirAcerca() {
+  abrirFicha('Acerca de Yaku', [
+    seccion('Quién la creó',
+      'Yaku fue creada por Fundación Puna. Es una herramienta libre y gratuita para las comunidades de la cuenca de Salinas Grandes y Laguna de Guayatayoc, y para todos los pueblos que quieran usarla para cuidar su agua y su territorio. El código y los textos se pueden copiar, adaptar y compartir.'),
+    seccion('Los datos son de las comunidades',
+      'Lo que registren las comunidades les pertenece y ellas deciden qué se muestra. Los lugares sensibles, como los ojos de agua y los sitios sagrados, no se publican. Se respeta el protocolo de consulta Kachi Yupi de la cuenca.', 'atlas'),
+    seccion('Cómo se hizo',
+      'La base científica es el Atlas de Óptica Ambiental, armado en el taller "Óptica ondulatoria aplicada al monitoreo ambiental" de la Facultad de Ciencias Agrarias de la UNJu, sede Humahuaca (docente: Ing. Agr. Paul Toconás). Las capas vienen de Sentinel-2 (Agencia Espacial Europea, procesado en Google Earth Engine), Landsat y Global Surface Water (Comisión Europea), MODIS (NASA), los glaciares del IANIGLA y la lluvia de CHIRPS (Universidad de California Santa Bárbara).', 'fuente')
+  ]);
+}
+
+// ---------------------------------------------------------------------
+// Recorrido guiado (los pasos están en recorrido.js)
+// ---------------------------------------------------------------------
+
+const valorDe = (v) => (typeof v === 'function' ? v() : v);
+
+function irAPaso(i) {
+  const paso = RECORRIDO[i];
+  estado.paso = i;
+  pararPlay();
+  estado.prendidas = new Set(paso.capas);
+  if (paso.año) estado.año = valorDe(paso.año);
+  if (paso.estacion) {
+    estado.estacion = paso.estacion;
+    document.querySelectorAll('[data-estacion]').forEach((b) => b.classList.toggle('activo', b.dataset.estacion === paso.estacion));
+  }
+  estado.comparando = !!paso.comparar;
+  if (paso.comparar) [estado.añoA, estado.añoB] = paso.comparar;
+  actualizarTodo();
+
+  $('paso-numero').textContent = `Paso ${i + 1} de ${RECORRIDO.length}`;
+  $('paso-titulo').textContent = paso.titulo;
+  $('paso-texto').textContent = valorDe(paso.texto);
+  $('paso-anterior').disabled = i === 0;
+  $('paso-siguiente').textContent = i === RECORRIDO.length - 1 ? 'Terminar' : 'Siguiente';
+
+  // El lugar queda en la parte del mapa que no tapa la tarjeta
+  const tarjeta = $('recorrido');
+  const enCelular = tarjeta.offsetWidth > $('mapas').clientWidth - 200;
+  const margen = enCelular
+    ? { top: 20, bottom: tarjeta.offsetHeight + 24, left: 20, right: 20 }
+    : { top: 20, bottom: 20, left: tarjeta.offsetWidth + 24, right: 20 };
+  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lugar = valorDe(paso.lugar);
+  const centro = Array.isArray(lugar) ? lugar : lugar !== 'cuenca' && HALLAZGOS.lugares[lugar];
+  if (centro) mapaA.flyTo({ center: centro, zoom: paso.zoom || 10, padding: margen, duration: suave ? 1800 : 0, essential: true });
+  else mapaA.fitBounds(ZONA, { padding: margen, duration: suave ? 1800 : 0 });
+}
+
+function abrirRecorrido(si) {
+  $('recorrido').hidden = !si;
+  if (!si) mapaA.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 });
+  $('tarjeta').hidden = si;
+  $('pista').hidden = true;
+  $('panel').classList.remove('abierto');
+  if (si) irAPaso(0);
+}
+
+function armarRecorrido() {
+  $('boton-recorrido').addEventListener('click', () => abrirRecorrido(true));
+  $('paso-cerrar').addEventListener('click', () => abrirRecorrido(false));
+  $('paso-anterior').addEventListener('click', () => irAPaso(Math.max(0, estado.paso - 1)));
+  $('paso-siguiente').addEventListener('click', () => {
+    if (estado.paso === RECORRIDO.length - 1) abrirRecorrido(false);
+    else irAPaso(estado.paso + 1);
+  });
+  $('boton-resumen').addEventListener('click', abrirResumen);
+  $('boton-acerca').addEventListener('click', abrirAcerca);
+}
+
+// ---------------------------------------------------------------------
+// Arranque
+// ---------------------------------------------------------------------
+
+function actualizarTodo() {
+  actualizarTiempo();
+  marcarPrendidas();
+  armarTarjeta();
+  actualizarMapas();
+}
+
+function iniciar() {
+  mapaA = crearMapa('mapa');
+  mapaA.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  mapaA.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-left');
+
+  armarPanel();
+  armarTiempo();
+  armarComparar();
+  armarRecorrido();
+
+  $('cerrar-ficha').addEventListener('click', () => $('ficha').close());
+  $('ficha').addEventListener('close', () => marcador && marcador.remove());
+  $('ficha').addEventListener('click', (e) => { if (e.target === $('ficha')) $('ficha').close(); });
+
+  actualizarTodo();
+}
+
+iniciar();

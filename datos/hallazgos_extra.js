@@ -1,0 +1,2 @@
+// Generado por herramientas/calcular_superficies.py contando los píxeles de las imágenes de nieve (MODIS).
+const HALLAZGOS_EXTRA = {"nieve": {"años": [2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], "km2_30pct": [6, 0, 0, 0, 0, 3, 0, 0, 1, 0, 22, 48, 55, 1, 56, 1, 0, 44, 0, 0, 1, 47, 1, 1, 2, 1]}};

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Yaku · Ojos del Territorio</title>
+  <meta name="description" content="Observatorio ambiental comunitario de la cuenca de Salinas Grandes y Laguna de Guayatayoc">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;800&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+  <!-- Barra de arriba -->
+  <header class="barra">
+    <div class="marca">
+      <span class="logo">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="58" fill="#EAF2FA"/>
+          <g fill="none" stroke="#0B4F8A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M44 41 Q60 31 76 41"/>
+            <path d="M32 59 Q60 37 88 59 Q60 81 32 59 Z" fill="#FFFFFF"/>
+            <path d="M20 59 H32 M88 59 H100"/>
+            <path d="M43 80 q4.5 -5 9 0 t9 0 t9 0 t9 0" stroke-width="4"/>
+            <path d="M50 90 q4.5 -5 9 0 t9 0 t4 0" stroke-width="4"/>
+          </g>
+          <circle cx="60" cy="59" r="9.5" fill="#E0A82E"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Yaku</h1>
+        <p>Ojos del territorio</p>
+      </div>
+    </div>
+    <div class="botones-barra">
+    <button class="boton-recorrido" id="boton-recorrido">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+      Recorrido
+    </button>
+    <button class="boton-capas" id="abrir-capas" aria-controls="panel" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8.5l10 5.5 10-5.5L12 3zm-7.6 9.3L2 13.6 12 19l10-5.4-2.4-1.3L12 16.4l-7.6-4.1z" fill="currentColor"/></svg>
+      Capas
+    </button>
+    </div>
+  </header>
+
+  <!-- Panel de capas -->
+  <aside class="panel" id="panel" aria-label="Capas del mapa">
+    <div class="panel-cabeza">
+      <h2>¿Qué querés ver?</h2>
+      <button class="cerrar" id="cerrar-capas" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <button class="boton-resumen" id="boton-resumen">
+      <b>Lo que muestran los datos de la cuenca</b>
+      <span>Agua, vegas y lluvia en un resumen</span>
+    </button>
+    <div class="fondo-elegir" role="group" aria-label="Mapa de fondo">
+      <span>Fondo:</span>
+      <button data-fondo="satelite" class="activo">Satélite</button>
+      <button data-fondo="mapa">Mapa</button>
+    </div>
+    <div id="lista-capas"></div>
+    <button class="boton-acerca" id="boton-acerca">Acerca de Yaku</button>
+  </aside>
+
+  <!-- Mapa -->
+  <main class="mapas" id="mapas">
+    <div id="mapa" class="mapa"></div>
+    <div id="mapa-b" class="mapa mapa-b" hidden></div>
+    <div class="comparar-linea" id="comparar-linea" hidden>
+      <span class="etiqueta-ano izq" id="etiqueta-a"></span>
+      <button class="comparar-manija" id="comparar-manija" aria-label="Mover para comparar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 3 12l6 6M15 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="etiqueta-ano der" id="etiqueta-b"></span>
+    </div>
+
+    <!-- Pista: se va después del primer toque -->
+    <p class="pista" id="pista">Tocá cualquier lugar del mapa y Yaku te cuenta qué pasó ahí</p>
+
+    <!-- Recorrido guiado -->
+    <section class="recorrido" id="recorrido" aria-live="polite" hidden>
+      <div class="recorrido-cabeza">
+        <span id="paso-numero"></span>
+        <button class="cerrar" id="paso-cerrar" aria-label="Salir del recorrido">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <h2 id="paso-titulo"></h2>
+      <p id="paso-texto"></p>
+      <div class="recorrido-botones">
+        <button id="paso-anterior">Anterior</button>
+        <button id="paso-siguiente" class="principal">Siguiente</button>
+      </div>
+    </section>
+
+    <!-- Tarjeta: qué estoy viendo -->
+    <section class="tarjeta" id="tarjeta" aria-live="polite"></section>
+  </main>
+
+  <!-- Línea de tiempo -->
+  <footer class="tiempo" id="tiempo">
+    <div class="tiempo-fila">
+      <button class="play" id="play" aria-label="Ver los años uno tras otro">
+        <svg viewBox="0 0 24 24" class="i-play" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24" class="i-pausa" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+      </button>
+      <div class="deslizador">
+        <label for="ano" class="ano-grande" id="ano-texto">2025</label>
+        <input type="range" id="ano" min="2001" max="2026" step="1" value="2025">
+        <div class="extremos"><span id="ano-min"></span><span id="ano-max"></span></div>
+      </div>
+    </div>
+    <div class="tiempo-fila botones">
+      <div class="estacion" role="group" aria-label="Época del año" id="estacion">
+        <button data-estacion="lluvias" class="activo">Lluvias</button>
+        <button data-estacion="seca">Seca</button>
+      </div>
+      <button class="boton-comparar" id="boton-comparar" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4 6h6v12H4zM14 6h6v12h-6z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+        Antes y ahora
+      </button>
+    </div>
+    <div class="comparar-elegir" id="comparar-elegir" hidden>
+      <label>Antes <select id="ano-a"></select></label>
+      <label>Ahora <select id="ano-b"></select></label>
+    </div>
+    <p class="sin-tiempo" id="sin-tiempo" hidden>Las capas prendidas no cambian con los años. Prendé "Imagen del satélite por año" o "Verdor del pasto" para ver el paso del tiempo.</p>
+  </footer>
+
+  <!-- Ficha: "¿Qué muestra?" y puntos -->
+  <dialog class="ficha" id="ficha" aria-labelledby="ficha-titulo">
+    <div class="ficha-cabeza">
+      <h2 id="ficha-titulo"></h2>
+      <button class="cerrar" id="cerrar-ficha" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div id="ficha-cuerpo"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="datos/puntos_ejemplo.js"></script>
+  <script src="datos/puntos.js"></script>
+  <script src="datos/colores_ndvi.js"></script>
+  <script src="datos/cuenca.js"></script>
+  <script src="datos/glaciares.js"></script>
+  <script src="datos/hallazgos_extra.js"></script>
+  <script src="datos/lluvia.js"></script>
+  <script src="datos/hallazgos.js"></script>
+  <script src="datos/hallazgos_ee.js"></script>
+  <script src="capas.js"></script>
+  <script src="recorrido.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
