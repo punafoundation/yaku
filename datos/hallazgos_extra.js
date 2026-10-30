@@ -1,2 +1,2 @@
-// Generado por herramientas/calcular_superficies.py contando los píxeles de las imágenes de nieve (MODIS).
-const HALLAZGOS_EXTRA = {"nieve": {"años": [2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], "km2_30pct": [6, 0, 0, 0, 0, 3, 0, 0, 1, 0, 22, 48, 55, 1, 56, 1, 0, 44, 0, 0, 1, 47, 1, 1, 2, 1]}};
+// Generado por herramientas/procesar_capas_extra.py (MODIS y Sentinel-2 en Google Earth Engine).
+const HALLAZGOS_EXTRA = {"nieve": {"años": [2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], "km2_30pct": [6, 0, 0, 0, 0, 3, 0, 0, 1, 0, 22, 47, 54, 1, 56, 2, 0, 43, 0, 0, 1, 46, 1, 1, 2, 1]}, "cambios_seca": {"km2_nueva": 1.09, "km2_perdida": 2.42}};

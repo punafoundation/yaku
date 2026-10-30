@@ -273,9 +273,6 @@ const CAPAS = [
     grupo: 'mineria',
     nombre: 'Cambios para revisar',
     frase: 'Agua que aparece o desaparece en la época seca (2019–2021 contra 2024–2026)',
-    // Pendiente: Earth Engine pasó a modo restringido el 28/10 antes de terminar este cálculo.
-    // Cuando se renueve la cuota: correr herramientas/procesar_capas_extra.py y borrar esta línea
-    proximamente: true,
     nivel: 1,
     imagen: { plantilla: 'datos/ee/cambios_seca.png', limites: ZONA_EE },
     opacidad: 1,
