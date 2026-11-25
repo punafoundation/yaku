@@ -17,7 +17,8 @@ const estado = {
   añoA: 2016,
   añoB: 2025,
   posicion: 0.5, // dónde está la línea de "Antes y ahora" (0 a 1)
-  leyendaAbierta: window.innerWidth >= 900
+  leyendaAbierta: window.innerWidth >= 900,
+  pregunta: null // la pregunta elegida (ver preguntas.js)
 };
 
 // En el artefacto de claude.ai no se pueden cargar mapas de otros servidores.
@@ -304,6 +305,7 @@ function armarPanel() {
       interruptor.addEventListener('change', () => {
         if (interruptor.checked) estado.prendidas.add(capa.id);
         else estado.prendidas.delete(capa.id);
+        marcarPregunta(null);
         actualizarTodo();
       });
 
@@ -1387,7 +1389,7 @@ function abrirRecorrido(si) {
   $('tarjeta').hidden = si;
   $('pista').hidden = true;
   $('panel').classList.remove('abierto');
-  if (si) irAPaso(0);
+  if (si) { marcarPregunta(null); $('portada').hidden = true; irAPaso(0); }
 }
 
 function armarRecorrido() {
@@ -1400,6 +1402,104 @@ function armarRecorrido() {
   });
   $('boton-resumen').addEventListener('click', abrirResumen);
   $('boton-acerca').addEventListener('click', abrirAcerca);
+}
+
+// ---------------------------------------------------------------------
+// Las 4 preguntas (están en preguntas.js)
+// Cada pregunta prende sus capas, mueve el mapa y cuenta qué se ve.
+// ---------------------------------------------------------------------
+
+function iconoPregunta(nombre) {
+  const dibujo = document.createElementNS(SVG, 'svg');
+  dibujo.setAttribute('viewBox', '0 0 24 24');
+  dibujo.setAttribute('aria-hidden', 'true');
+  dibujo.innerHTML = ICONOS_PREGUNTA[nombre] || '';
+  return dibujo;
+}
+
+// Pinta qué pregunta y qué opción están elegidas (null = ninguna)
+function marcarPregunta(id) {
+  estado.pregunta = id;
+  document.querySelectorAll('[data-pregunta]').forEach((b) => {
+    const si = b.dataset.pregunta === id;
+    b.classList.toggle('activo', si);
+    b.setAttribute('aria-pressed', si);
+  });
+  if (!id) $('respuesta').hidden = true;
+}
+
+function volarA(lugar, zoom) {
+  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const centro = Array.isArray(lugar) ? lugar : lugar && lugar !== 'cuenca' && HALLAZGOS.lugares[lugar];
+  if (centro) mapaA.flyTo({ center: centro, zoom: zoom || 10, duration: suave ? 1600 : 0, essential: true });
+  else mapaA.fitBounds(ZONA, { padding: 20, duration: suave ? 1600 : 0 });
+}
+
+function elegirPregunta(id, numeroOpcion = 0) {
+  const pregunta = PREGUNTAS.find((p) => p.id === id);
+  const opcion = pregunta.opciones[numeroOpcion];
+  pararPlay();
+  if (!$('recorrido').hidden) abrirRecorrido(false);
+  $('portada').hidden = true;
+  $('pista').hidden = true;
+  $('panel').classList.remove('abierto');
+
+  // Prender solo las capas de esta opción
+  estado.prendidas = new Set(opcion.capas);
+  if (opcion.año) estado.año = opcion.año;
+  if (opcion.estacion) {
+    estado.estacion = opcion.estacion;
+    document.querySelectorAll('[data-estacion]').forEach((b) => b.classList.toggle('activo', b.dataset.estacion === opcion.estacion));
+  }
+  estado.comparando = !!opcion.comparar;
+  if (opcion.comparar) [estado.añoA, estado.añoB] = opcion.comparar;
+  actualizarTodo();
+  marcarPregunta(id);
+
+  // Contar la respuesta
+  $('respuesta-titulo').textContent = pregunta.titulo;
+  $('respuesta-texto').textContent = opcion.texto;
+  const opciones = $('respuesta-opciones');
+  opciones.replaceChildren();
+  opciones.hidden = pregunta.opciones.length < 2;
+  pregunta.opciones.forEach((o, i) => {
+    const b = el('button', i === numeroOpcion ? 'activo' : null, o.nombre);
+    b.setAttribute('aria-pressed', i === numeroOpcion);
+    b.addEventListener('click', () => elegirPregunta(id, i));
+    opciones.append(b);
+  });
+  $('respuesta').hidden = false;
+  // En "Antes y ahora" la tarjeta baja un poco para no tapar los años
+  $('respuesta').classList.toggle('con-anos', !!opcion.comparar);
+
+  volarA(opcion.lugar, opcion.zoom);
+}
+
+function armarPreguntas() {
+  const barra = $('preguntas');
+  const portada = $('portada-botones');
+  for (const p of PREGUNTAS) {
+    // Botón chico de arriba (siempre visible)
+    const chico = el('button', 'pregunta');
+    chico.dataset.pregunta = p.id;
+    chico.setAttribute('aria-pressed', 'false');
+    chico.setAttribute('aria-label', p.titulo);
+    chico.append(iconoPregunta(p.icono), el('span', null, p.corto));
+    chico.addEventListener('click', () => elegirPregunta(p.id));
+    barra.append(chico);
+
+    // Botón grande de la pantalla de inicio
+    const grande = el('button', 'pregunta-grande');
+    grande.dataset.pregunta = p.id;
+    const textos = el('span', 'textos');
+    textos.append(el('b', null, p.titulo), el('span', null, p.frase));
+    grande.append(iconoPregunta(p.icono), textos);
+    grande.addEventListener('click', () => elegirPregunta(p.id));
+    portada.append(grande);
+  }
+  $('portada-cerrar').addEventListener('click', () => { $('portada').hidden = true; });
+  $('portada-recorrido').addEventListener('click', () => { $('portada').hidden = true; abrirRecorrido(true); });
+  $('respuesta-cerrar').addEventListener('click', () => { $('respuesta').hidden = true; });
 }
 
 // ---------------------------------------------------------------------
@@ -1422,6 +1522,7 @@ function iniciar() {
   armarTiempo();
   armarComparar();
   armarRecorrido();
+  armarPreguntas();
 
   $('cerrar-ficha').addEventListener('click', () => $('ficha').close());
   $('ficha').addEventListener('close', () => marcador && marcador.remove());

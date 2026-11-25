@@ -41,15 +41,18 @@
     </button>
     <button class="boton-capas" id="abrir-capas" aria-controls="panel" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8.5l10 5.5 10-5.5L12 3zm-7.6 9.3L2 13.6 12 19l10-5.4-2.4-1.3L12 16.4l-7.6-4.1z" fill="currentColor"/></svg>
-      Capas
+      <span class="solo-grande">Todas las capas</span><span class="solo-chico">Capas</span>
     </button>
     </div>
   </header>
 
+  <!-- Las 4 preguntas (se arman desde preguntas.js) -->
+  <nav class="preguntas" id="preguntas" aria-label="Preguntas"></nav>
+
   <!-- Panel de capas -->
   <aside class="panel" id="panel" aria-label="Capas del mapa">
     <div class="panel-cabeza">
-      <h2>¿Qué querés ver?</h2>
+      <h2>Todas las capas</h2>
       <button class="cerrar" id="cerrar-capas" aria-label="Cerrar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       </button>
@@ -78,6 +81,31 @@
       </button>
       <span class="etiqueta-ano der" id="etiqueta-b"></span>
     </div>
+
+    <!-- Pantalla de inicio: elegir una pregunta -->
+    <section class="portada" id="portada" aria-labelledby="portada-titulo">
+      <div class="portada-caja">
+        <h2 id="portada-titulo">¿Qué querés saber?</h2>
+        <p>Elegí una pregunta. Yaku te muestra el mapa que la responde.</p>
+        <div class="portada-botones" id="portada-botones"></div>
+        <div class="portada-pie">
+          <button id="portada-recorrido">Ver el recorrido guiado</button>
+          <button id="portada-cerrar">Ir al mapa</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Respuesta: la pregunta elegida y sus formas de mirarla -->
+    <section class="respuesta" id="respuesta" aria-live="polite" hidden>
+      <div class="respuesta-cabeza">
+        <h2 id="respuesta-titulo"></h2>
+        <button class="cerrar chico" id="respuesta-cerrar" aria-label="Ocultar explicación">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="respuesta-opciones" id="respuesta-opciones" role="group" aria-label="Formas de mirar"></div>
+      <p id="respuesta-texto"></p>
+    </section>
 
     <!-- Pista: se va después del primer toque -->
     <p class="pista" id="pista">Tocá cualquier lugar del mapa y Yaku te cuenta qué pasó ahí</p>
@@ -155,6 +183,7 @@
   <script src="datos/hallazgos_ee.js"></script>
   <script src="capas.js"></script>
   <script src="recorrido.js"></script>
+  <script src="preguntas.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

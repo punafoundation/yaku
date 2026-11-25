@@ -29,9 +29,9 @@ body {
   color: var(--tinta);
   background: var(--fondo);
   display: grid;
-  grid-template-rows: var(--alto-barra) 1fr auto;
+  grid-template-rows: var(--alto-barra) auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "barra" "mapas" "tiempo";
+  grid-template-areas: "barra" "preguntas" "mapas" "tiempo";
   height: 100dvh;
   overflow: hidden;
 }
@@ -299,15 +299,11 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
 
 /* ---------- Pantallas grandes: panel fijo a la izquierda ---------- */
 @media (min-width: 900px) {
-  body {
-    grid-template-columns: 380px minmax(0, 1fr);
-    grid-template-areas: "barra barra" "panel mapas" "panel tiempo";
-  }
   .panel {
-    grid-area: panel; position: static; transform: none; max-height: none; height: 100%;
-    border-radius: 0; box-shadow: none; border-right: 1px solid var(--linea);
+    top: var(--alto-barra); right: auto; width: 400px; max-height: none;
+    border-radius: 0 22px 22px 0; transform: translateX(-105%);
   }
-  .boton-capas, .panel .cerrar { display: none; }
+  .panel.abierto { transform: none; }
   .ficha { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(620px, 92vw); border-radius: 22px; }
 }
 
@@ -320,3 +316,79 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
 /* Controles de MapLibre más grandes para el dedo */
 .maplibregl-ctrl-group button { width: 40px; height: 40px; }
 .maplibregl-ctrl-attrib { font-size: 11px; }
+
+/* ---------- Las 4 preguntas (barra de abajo del título) ---------- */
+.preguntas {
+  grid-area: preguntas;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  padding: 8px 10px; background: var(--hoja); border-bottom: 1px solid var(--linea); z-index: 3;
+}
+.pregunta {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 58px; padding: 6px 4px; border: 1.5px solid var(--linea); border-radius: 14px;
+  background: var(--hoja); color: var(--agua); font-weight: 700; font-size: .92rem; line-height: 1.1; text-align: center;
+}
+.pregunta svg { width: 24px; height: 24px; }
+.pregunta.activo { background: var(--agua); border-color: var(--agua); color: #fff; }
+@media (min-width: 700px) {
+  .pregunta { flex-direction: row; gap: 8px; font-size: 1rem; }
+}
+
+/* ---------- Pantalla de inicio ---------- */
+.portada {
+  position: absolute; inset: 0; z-index: 15;
+  display: grid; place-items: center; padding: 16px;
+  background: rgb(11 40 70 / .45);
+  overflow-y: auto;
+}
+.portada-caja {
+  width: min(520px, 100%); background: var(--hoja); border-radius: 22px; box-shadow: var(--sombra);
+  padding: 22px 18px 16px;
+}
+.portada h2 { margin: 0; font-size: 1.6rem; color: var(--agua); }
+.portada-caja > p { margin: 4px 0 14px; font-size: 1.05rem; color: var(--suave); }
+.portada-botones { display: grid; gap: 10px; }
+.pregunta-grande {
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  min-height: 72px; padding: 12px 16px; text-align: left;
+  border: 1.5px solid var(--linea); border-radius: 16px; background: var(--agua-claro);
+}
+.pregunta-grande svg { width: 34px; height: 34px; color: var(--agua); }
+.pregunta-grande .textos { display: grid; gap: 2px; }
+.pregunta-grande b { font-size: 1.15rem; color: var(--agua); }
+.pregunta-grande .textos span { font-size: .95rem; color: var(--suave); }
+.pregunta-grande:hover { border-color: var(--agua); }
+.portada-pie { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.portada-pie button {
+  min-height: 46px; padding: 0 18px; border-radius: 999px; font-weight: 700;
+  border: 1px solid var(--linea); background: var(--hoja); color: var(--agua);
+}
+.portada-pie #portada-cerrar { background: var(--agua); color: #fff; border-color: var(--agua); }
+
+/* ---------- Respuesta a la pregunta elegida (arriba del mapa) ---------- */
+.respuesta {
+  position: absolute; top: 12px; left: 12px; z-index: 4;
+  width: min(420px, calc(100% - 76px));
+  display: grid; gap: 8px;
+  padding: 12px 14px; border-radius: var(--radio);
+  background: rgb(255 255 255 / .97); box-shadow: var(--sombra);
+}
+.respuesta-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.respuesta h2 { margin: 0; font-size: 1.15rem; color: var(--agua); }
+.respuesta p { margin: 0; font-size: 1rem; }
+.cerrar.chico { width: 36px; height: 36px; }
+.respuesta-opciones { display: flex; gap: 6px; flex-wrap: wrap; }
+.respuesta-opciones button {
+  min-height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 700;
+  border: 1px solid var(--linea); background: var(--hoja); color: var(--agua);
+}
+.respuesta-opciones button.activo { background: var(--agua); color: #fff; border-color: var(--agua); }
+
+/* "Todas las capas" en la compu, "Capas" en el celular */
+@media (max-width: 600px) { .solo-grande { display: none; } }
+@media (min-width: 601px) { .solo-chico { display: none; } }
+@media (min-width: 700px) {
+  .portada-botones { grid-template-columns: 1fr 1fr; }
+  .portada-caja { width: min(760px, 100%); }
+}
+.respuesta.con-anos { top: 58px; }
