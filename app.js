@@ -125,7 +125,7 @@ function crearMapa(contenedor) {
     container: contenedor,
     style: estiloBase(),
     bounds: ZONA,
-    maxZoom: LOCAL ? 13 : 16,
+    maxZoom: LOCAL ? 14 : 16,
     maxBounds: LOCAL ? [[ZONA[0] - 0.4, ZONA[1] - 0.3], [ZONA[2] + 0.4, ZONA[3] + 0.3]] : undefined,
     attributionControl: {
       compact: true,
@@ -133,6 +133,10 @@ function crearMapa(contenedor) {
       customAttribution: LOCAL ? 'Imágenes: Sentinel-2 cloudless de EOX (Copernicus), JRC Global Surface Water, NASA GIBS' : undefined
     }
   });
+  mapa.on('load', () => { mapa.arrancado = true; }); // ver sincronizar()
+  // Créditos plegados en un botón "i" para que no tapen el mapa (se abren al tocarlo)
+  mapa.once('load', () => mapa.getContainer().querySelectorAll('.maplibregl-compact-show')
+    .forEach((e) => e.classList.remove('maplibregl-compact-show')));
   // En el artefacto no hay nombres de lugares de fondo: se ponen los principales a mano
   if (LOCAL) {
     for (const { texto, lugar } of LOCAL.etiquetas) {
@@ -154,8 +158,13 @@ function crearMapa(contenedor) {
 
 // Pone en el mapa las capas prendidas, para el año pedido
 function sincronizar(mapa, año) {
-  if (!mapa.isStyleLoaded()) {
-    mapa.once('load', () => sincronizar(mapa, año));
+  // Antes de que el mapa termine de arrancar no se pueden poner capas: se espera al evento 'load'.
+  // (No se usa isStyleLoaded(): da falso también mientras baja una imagen, y el cambio se perdía.)
+  if (!mapa.arrancado) {
+    if (!mapa.esperando) {
+      mapa.esperando = true;
+      mapa.once('load', () => actualizarMapas());
+    }
     return;
   }
   if (!LOCAL) {
@@ -446,6 +455,8 @@ function armarTiempo() {
   );
 
   $('play').addEventListener('click', () => (reloj ? pararPlay() : arrancarPlay()));
+  $('chip-tiempo').addEventListener('click', () => verTiempo(true));
+  $('tiempo-ocultar').addEventListener('click', () => verTiempo(false));
 
   $('boton-comparar').addEventListener('click', () => {
     pararPlay();
@@ -478,7 +489,16 @@ function actualizarTiempo() {
   const hayTiempo = años.length > 0;
   $('tiempo').classList.toggle('quieto', !hayTiempo);
   $('sin-tiempo').hidden = hayTiempo;
+  // Botones para abrir la línea de tiempo en el celular
+  $('chip-tiempo').hidden = !hayTiempo;
+  $('respuesta-tiempo').hidden = !hayTiempo;
+  if (hayTiempo) {
+    $('chip-tiempo-texto').textContent = estado.comparando
+      ? `${añoCercano(años, estado.añoA)} y ${añoCercano(años, estado.añoB)}`
+      : `${añoCercano(años, estado.año)}${hayEstaciones() ? ' · ' + estado.estacion : ''}`;
+  }
   if (!hayTiempo) {
+    verTiempo(false);
     pararPlay();
     estado.comparando = false;
     return;
@@ -599,12 +619,60 @@ function seccion(titulo, texto, clase) {
   return caja;
 }
 
+// Firmas espectrales del Atlas de Óptica Ambiental (Tema 4): cuánta luz devuelve cada cosa en cada banda.
+// Agua, vegetación y suelo: píxeles medidos en el taller con Sentinel-2. Sal seca: aproximada (albedo ~0,85).
+const FIRMAS = [
+  { nombre: 'Agua', color: '#1f4fa8', valores: [0.017, 0.030, 0.009, 0.005, 0.004, 0.003] },
+  { nombre: 'Vegetación', color: '#2e8b57', valores: [0.013, 0.030, 0.019, 0.240, 0.135, 0.062] },
+  { nombre: 'Suelo seco', color: '#b4602a', valores: [0.050, 0.070, 0.102, 0.148, 0.211, 0.196] },
+  { nombre: 'Sal seca (aprox.)', color: '#8a8a8a', valores: [0.80, 0.82, 0.83, 0.82, 0.78, 0.72], punteada: true }
+];
+const BANDAS_FIRMA = ['Azul', 'Verde', 'Rojo', 'NIR', 'SWIR 1', 'SWIR 2'];
+
+function graficoFirmas(usadas) {
+  const caja = el('figure', 'grafico');
+  caja.append(el('div', 'grafico-leyenda', 'Cuánta luz devuelve cada cosa (de 0 a 1). Las bandas marcadas son las que usa esta imagen.'));
+  const W = 340, H = 190, m = { izq: 34, der: 10, arr: 10, aba: 28 };
+  const paso = (W - m.izq - m.der) / (BANDAS_FIRMA.length - 1);
+  const x = (i) => m.izq + i * paso;
+  const y = (v) => H - m.aba - Math.sqrt(v) * (H - m.arr - m.aba); // raíz: así el agua, casi en cero, también se ve
+  const dibujo = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Firmas espectrales del agua, la vegetación, el suelo y la sal' });
+  BANDAS_FIRMA.forEach((b, i) => {
+    if (usadas.includes(b)) dibujo.append(svg('rect', { x: x(i) - 13, y: m.arr, width: 26, height: H - m.arr - m.aba, fill: '#e0a82e', opacity: 0.18, rx: 4 }));
+    dibujo.append(svg('text', { x: x(i), y: H - 9, class: 'eje', 'text-anchor': 'middle' }, b));
+  });
+  for (const v of [0, 0.05, 0.2, 0.5, 1]) {
+    dibujo.append(svg('line', { x1: m.izq, x2: W - m.der, y1: y(v), y2: y(v), class: 'grilla' }));
+    dibujo.append(svg('text', { x: m.izq - 5, y: y(v) + 4, class: 'eje', 'text-anchor': 'end' }, String(v).replace('.', ',')));
+  }
+  for (const f of FIRMAS) {
+    const puntos = f.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+    const linea = svg('polyline', { points: puntos, fill: 'none', stroke: f.color, 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+    if (f.punteada) linea.setAttribute('stroke-dasharray', '5 4');
+    dibujo.append(linea);
+    f.valores.forEach((v, i) => dibujo.append(svg('circle', { cx: x(i), cy: y(v), r: 2.8, fill: f.color })));
+  }
+  caja.append(dibujo);
+  const leyenda = el('ul', 'leyenda-mini');
+  for (const f of FIRMAS) {
+    const li = el('li');
+    const muestra = el('span', 'muestra');
+    muestra.style.background = f.color;
+    li.append(muestra, el('span', null, f.nombre));
+    leyenda.append(li);
+  }
+  caja.append(leyenda);
+  caja.append(el('p', 'fuente', 'Agua, vegetación y suelo: valores medidos con Sentinel-2 en el Taller de Óptica Ambiental (FCA UNJu, 2026). Sal: valor aproximado. Para recordar: el agua cae, la vegetación salta, el suelo sube.'));
+  return caja;
+}
+
 function abrirFichaCapa(capa) {
   const i = capa.info || {};
   const partes = [];
   if (capa.proximamente) partes.push(seccion('Estado', 'Esta capa todavía no tiene datos. Está en preparación.', 'cuidado'));
   if (i.que) partes.push(seccion('Qué muestra', i.que));
   if (i.como) partes.push(seccion('Cómo lo ve el satélite', i.como, 'atlas'));
+  if (capa.firmas) partes.push(graficoFirmas(capa.firmas));
   if (i.leer) partes.push(seccion('Cómo leerla', i.leer));
   if (capa.años) {
     let años = 'De ' + capa.años[0] + ' a ' + capa.años[capa.años.length - 1] + '.';
@@ -1036,13 +1104,14 @@ function lluviaPeriodos(lluvia) {
 }
 
 // Compara la pérdida de agua con la lluvia de los mismos años
-function fraseAguaYLluvia(cambioAgua, lluvia) {
+// conAviso: false cuando después va fraseFuentesLluvia(), para no repetir el aviso de ERA5
+function fraseAguaYLluvia(cambioAgua, lluvia, conAviso = true) {
   const p = lluviaPeriodos(lluvia);
   let frase = `En esos mismos años, la lluvia promedio pasó de ${p.antes} a ${p.despues} mm por año`;
   frase += Math.abs(p.cambio) < 5 ? ' (casi igual).' : ` (un ${Math.abs(p.cambio)} % ${p.cambio < 0 ? 'menos' : 'más'}).`;
   if (cambioAgua <= -25 && p.cambio > -10) {
     frase += ' El agua bajó mucho más que la lluvia: el clima solo no alcanza para explicarlo. Puede haber otras causas, como el uso del agua o cambios en los ríos y napas que alimentan este lugar.';
-    if (HALLAZGOS.lluvia_era5) frase += ' Ojo: otra fuente de lluvia (ERA5) sí muestra una baja, así que hace falta medir la lluvia en la cuenca para estar seguros.';
+    if (conAviso && HALLAZGOS.lluvia_era5) frase += ' Ojo: otra fuente de lluvia (ERA5) sí muestra una baja, así que hace falta medir la lluvia en la cuenca para estar seguros.';
   }
   else if (cambioAgua <= -25) frase += ' Llovió menos, y eso explica parte de la pérdida de agua.';
   return frase;
@@ -1050,11 +1119,10 @@ function fraseAguaYLluvia(cambioAgua, lluvia) {
 
 // Las dos fuentes de lluvia (CHIRPS y ERA5) comparadas en los mismos períodos que la capa de agua
 function fraseFuentesLluvia() {
-  const chirps = lluviaPeriodos(lluviaCuenca());
   if (!HALLAZGOS.lluvia_era5) return '';
   const era5 = lluviaPeriodos(serieDe(HALLAZGOS.lluvia_era5.años, HALLAZGOS.lluvia_era5.mm));
   const decir = (c) => (Math.abs(c) < 5 ? 'casi no cambió' : `${c < 0 ? 'bajó' : 'subió'} un ${Math.abs(c)} %`);
-  return `Ojo: las fuentes de lluvia no coinciden. Según CHIRPS, entre 1984–1999 y 2000–2021 la lluvia ${decir(chirps.cambio)}; según otra fuente, ERA5, ${decir(era5.cambio)}. En la Puna hay muy pocas estaciones meteorológicas: para saberlo con certeza hacen falta pluviómetros en la cuenca.`;
+  return `Ojo: según otra fuente de lluvia (ERA5), la lluvia ${decir(era5.cambio)}. En la Puna hay muy pocas estaciones: para saberlo con certeza hacen falta pluviómetros en la cuenca.`;
 }
 
 // Cambio en % entre 2001–2005 y los últimos 5 años de una serie [[año, valor], ...]
@@ -1387,7 +1455,7 @@ function abrirResumen() {
   const h = HALLAZGOS;
   const bloques = [
     ['Laguna de Guayatayoc', [...frasesAguaZona(h.agua.guayatayoc, 'la laguna y su entorno'),
-      fraseAguaYLluvia(-h.agua.guayatayoc.pct_perdida, lluviaCuenca()), fraseFuentesLluvia()].filter(Boolean)],
+      fraseAguaYLluvia(-h.agua.guayatayoc.pct_perdida, lluviaCuenca(), false), fraseFuentesLluvia()].filter(Boolean)],
     ['Salinas Grandes', [...frasesAguaZona(h.agua.salinas, 'la salina y su entorno'), 'En la salina, la costra de sal húmeda puede confundirse con agua poco profunda.']],
     ['Las vegas y el pasto', [fraseVerdorCuenca()]],
     ['La lluvia', [`En la cuenca llueve en promedio unos ${Math.round(promedio(h.lluvia.mm))} mm por año.`, fraseLluviaCuenca(), `Desde 2001, el año más seco fue ${añoMasSeco()}.`]]
@@ -1496,9 +1564,22 @@ function abrirRecorrido(si) {
   if (si) { marcarPregunta(null); $('portada').hidden = true; irAPaso(0); }
 }
 
+// Plegar o desplegar una tarjeta (respuesta o recorrido)
+function plegar(tarjeta, boton, clase, plegada = !tarjeta.classList.contains(clase)) {
+  tarjeta.classList.toggle(clase, plegada);
+  boton.setAttribute('aria-expanded', !plegada);
+  boton.setAttribute('aria-label', plegada ? 'Mostrar el texto' : 'Ocultar el texto');
+}
+
+// Celular: la línea de tiempo se abre y se cierra flotando sobre el mapa
+function verTiempo(si) {
+  document.body.classList.toggle('ver-tiempo', si);
+}
+
 function armarRecorrido() {
   $('boton-recorrido').addEventListener('click', () => abrirRecorrido(true));
   $('paso-cerrar').addEventListener('click', () => abrirRecorrido(false));
+  $('paso-plegar').addEventListener('click', () => plegar($('recorrido'), $('paso-plegar'), 'plegado'));
   $('paso-anterior').addEventListener('click', () => irAPaso(Math.max(0, estado.paso - 1)));
   $('paso-siguiente').addEventListener('click', () => {
     if (estado.paso === RECORRIDO.length - 1) abrirRecorrido(false);
@@ -1574,6 +1655,7 @@ function elegirPregunta(id, numeroOpcion = 0) {
   });
   $('respuesta-numeros').hidden = opcion.ficha !== 'piletas';
   $('respuesta').hidden = false;
+  plegar($('respuesta'), $('respuesta-plegar'), 'plegada', false);
   // En "Antes y ahora" la tarjeta baja un poco para no tapar los años
   $('respuesta').classList.toggle('con-anos', !!opcion.comparar);
 
@@ -1605,6 +1687,11 @@ function armarPreguntas() {
   $('portada-cerrar').addEventListener('click', () => { $('portada').hidden = true; });
   $('portada-recorrido').addEventListener('click', () => { $('portada').hidden = true; abrirRecorrido(true); });
   $('respuesta-cerrar').addEventListener('click', () => { $('respuesta').hidden = true; });
+  // Plegar: deja solo el título para ver más mapa (tocar el título o la flecha)
+  const plegarRespuesta = () => plegar($('respuesta'), $('respuesta-plegar'), 'plegada');
+  $('respuesta-plegar').addEventListener('click', plegarRespuesta);
+  $('respuesta-titulo').addEventListener('click', plegarRespuesta);
+  $('respuesta-tiempo').addEventListener('click', () => verTiempo(true));
   $('respuesta-numeros').addEventListener('click', abrirFichaPiletas);
 }
 

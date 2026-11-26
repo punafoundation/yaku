@@ -99,14 +99,21 @@
     <section class="respuesta" id="respuesta" aria-live="polite" hidden>
       <div class="respuesta-cabeza">
         <h2 id="respuesta-titulo"></h2>
-        <button class="cerrar chico" id="respuesta-cerrar" aria-label="Ocultar explicación">
+        <button class="plegar" id="respuesta-plegar" aria-expanded="true" aria-label="Ocultar el texto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="cerrar chico" id="respuesta-cerrar" aria-label="Cerrar">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
         </button>
       </div>
       <div class="respuesta-opciones" id="respuesta-opciones" role="group" aria-label="Formas de mirar"></div>
       <p id="respuesta-texto"></p>
-      <button class="boton-numeros" id="respuesta-numeros" hidden>Ver los números</button>
+      <div class="respuesta-acciones">
+        <button class="boton-tiempo" id="respuesta-tiempo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Línea de tiempo</span></button>
+        <button class="boton-numeros" id="respuesta-numeros" hidden>Ver los números</button>
+      </div>
     </section>
+
+    <!-- Celular: botón para abrir la línea de tiempo sin ocupar el mapa -->
+    <button class="chip-tiempo" id="chip-tiempo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span id="chip-tiempo-texto">Línea de tiempo</span></button>
 
     <!-- Pista: se va después del primer toque -->
     <p class="pista" id="pista">Tocá cualquier lugar del mapa y Yaku te cuenta qué pasó ahí</p>
@@ -115,9 +122,12 @@
     <section class="recorrido" id="recorrido" aria-live="polite" hidden>
       <div class="recorrido-cabeza">
         <span id="paso-numero"></span>
+        <span class="cabeza-botones">
+        <button class="plegar" id="paso-plegar" aria-expanded="true" aria-label="Ocultar el texto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="cerrar" id="paso-cerrar" aria-label="Salir del recorrido">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
         </button>
+        </span>
       </div>
       <h2 id="paso-titulo"></h2>
       <p id="paso-texto"></p>
@@ -133,6 +143,9 @@
 
   <!-- Línea de tiempo -->
   <footer class="tiempo" id="tiempo">
+    <button class="tiempo-ocultar" id="tiempo-ocultar" aria-label="Ocultar la línea de tiempo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <div class="tiempo-fila">
       <button class="play" id="play" aria-label="Ver los años uno tras otro">
         <svg viewBox="0 0 24 24" class="i-play" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>

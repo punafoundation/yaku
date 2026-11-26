@@ -20,6 +20,7 @@
 //               'agua_frecuencia', 'agua_cambio' o 'ndvi'
 //   imagen      (opcional) en vez de teselas, una imagen por año y época, calculada en Earth Engine:
 //               { plantilla: 'datos/ee/..._{año}_{estacion}.png', limites: [oeste, sur, este, norte] }
+//   firmas      (opcional) bandas que usa la imagen: agrega a la ficha el gráfico de firmas espectrales
 //   estaciones  (opcional) true si la capa tiene época de lluvias y seca
 //   proximamente  true si todavía no tiene datos
 //   datos       (solo para puntos) la colección de puntos, cargada antes desde la carpeta datos/
@@ -37,6 +38,7 @@ const GRUPOS = [
 
 // Zona que cubren las imágenes de Earth Engine (igual que ZONA en app.js)
 const ZONA_EE = [-66.7, -24.6, -65.25, -22.2];
+const ZONA_IR = [-66.85, -24.6, -65.25, -22.2]; // como ZONA_EE, pero llega a las piletas del oeste
 const AÑOS_EE = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
 
 // ¿Ya hay registros reales de los monitores? (datos/puntos.js, generado desde Kobo)
@@ -101,6 +103,32 @@ const CAPAS = [
       leer: 'Azul: hubo agua en esa época. Mové la línea de tiempo y cambiá entre lluvias y seca para ver cómo crece y se achica la laguna.',
       cuidado: 'Cada imagen junta todas las pasadas sin nubes de esa época. Cada cuadrito mide unos 35 metros en el mapa: charcos y ojos de agua chicos pueden no verse.',
       fuente: 'Calculado por Yaku en Google Earth Engine con Sentinel-2 nivel 2A (Copernicus, Agencia Espacial Europea).'
+    }
+  },
+  {
+    id: 'infrarrojo',
+    grupo: 'agua',
+    nombre: 'Agua en infrarrojo',
+    frase: 'Falso color: el agua y lo húmedo se ven oscuros, 2019–2026',
+    nivel: 0,
+    imagen: { plantilla: 'datos/ee/infrarrojo_{año}_{estacion}.jpg', limites: ZONA_IR },
+    firmas: ['NIR', 'SWIR 1', 'Rojo'],   // dibuja el gráfico de firmas espectrales en la ficha
+    años: AÑOS_EE,
+    estaciones: true,
+    opacidad: 1,
+    leyenda: { colores: [
+      ['#141a5c', 'Agua (azul oscuro o negro)'],
+      ['#e86ad6', 'Sal mojada (rosa o violeta)'],
+      ['#f2eef2', 'Sal seca (blanco)'],
+      ['#d9812f', 'Vegas y vegetación (naranja)'],
+      ['#9fc79a', 'Suelo seco (verde claro o gris)']
+    ] },
+    info: {
+      que: 'Una imagen del satélite en colores que el ojo no ve. Muestra el agua, el suelo mojado, las vegas y la sal de toda la cuenca, en la época de lluvias y en la seca de cada año.',
+      como: 'Es la combinación "Vegetación y agua" del Atlas de Óptica Ambiental: infrarrojo cercano en el rojo, infrarrojo de onda corta en el verde y rojo en el azul (Sentinel-2 B8A-B11-B4; en Landsat, 5-6-4). El agua se traga la luz infrarroja: por eso se ve oscura. El suelo mojado también absorbe y se ve más oscuro que el seco. La planta sana brilla en el infrarrojo cercano y sale naranja. La sal seca es como la nieve: devuelve casi toda la luz y queda blanca. Cuando la sal está mojada sigue brillando en el infrarrojo cercano, pero el agua se traga el de onda corta: por eso sale rosa o violeta.',
+      leer: 'Buscá lo oscuro y lo rosa: es agua, suelo mojado o sal mojada. Compará lluvias y seca, o dos años con "Antes y ahora": si un lugar oscuro se vuelve claro, ahí hay menos humedad.',
+      cuidado: 'Es una imagen para mirar, no una medición. Las sombras de los cerros también se ven oscuras. Cada cuadrito mide unos 90 metros en esta versión: vegas y ojos de agua chicos pueden no verse.',
+      fuente: 'Sentinel-2 nivel 2A (Copernicus, Agencia Espacial Europea), procesado por Yaku en Google Earth Engine.'
     }
   },
   {
@@ -274,16 +302,40 @@ const CAPAS = [
     nombre: 'Piletas de litio (Olaroz y Cauchari)',
     frase: 'Cómo crecieron las piletas de evaporación, año por año (2012–2026)',
     nivel: 1,
-    imagen: { plantilla: 'datos/ee/piletas_{año}.png', limites: PILETAS_VISTA },
+    imagen: { plantilla: 'datos/ee/piletas_{año}.jpg', limites: PILETAS_VISTA },
     años: PILETAS_SERIE.años,
     opacidad: 1,
     leyenda: { colores: [['#e0a82e', 'Piletas de evaporación de salmuera']] },
     info: {
       que: 'Las piletas donde las empresas de litio dejan evaporar al sol la salmuera que bombean del salar. Cada año se ve la imagen del satélite de la época seca con las piletas pintadas.',
       como: 'La salmuera es agua: se traga la luz infrarroja de onda corta (SWIR). Por eso el índice de agua MNDWI da positivo en las piletas y negativo en la costra de sal, que brilla en todas las bandas. Se cuenta como pileta el lugar con salmuera en la mitad o más de las pasadas de la época seca, donde antes de los proyectos no había agua.',
-      leer: 'Mové el año abajo para ver cómo aparecen y crecen las piletas. Tocá "Ver los números" para saber cuántas hectáreas ocupan y cuánta agua representan.',
-      cuidado: 'Landsat mide cuadros de 30 metros: los bordes de cada pileta tienen un error de algunas hectáreas. Una pileta vacía o en cosecha de sal puede no contarse ese año.',
-      fuente: 'Landsat 5, 7, 8 y 9 (USGS/NASA), procesado por Yaku en Google Earth Engine. Datos de producción y de la salmuera: informes públicos de las empresas.'
+      leer: 'Mové el año en la línea de tiempo para ver cómo aparecen y crecen las piletas. Tocá "Ver los números" para saber cuántas hectáreas ocupan y cuánta agua representan.',
+      cuidado: 'Las imágenes desde 2017 son de Sentinel-2, con cuadros de 10 metros: se ve cada pileta. Las de 2012 a 2016 son de Landsat, con cuadros de 30 metros, y se ven más borrosas. Las hectáreas se miden siempre con Landsat, igual para todos los años, para poder compararlas: los bordes tienen un error de algunas hectáreas. Una pileta vacía o en cosecha de sal puede no contarse ese año.',
+      fuente: 'Imágenes: Sentinel-2 (Copernicus, Agencia Espacial Europea) desde 2017 y Landsat 7 y 8 (USGS/NASA) antes. Hectáreas: Landsat. Procesado por Yaku en Google Earth Engine. Datos de producción y de la salmuera: informes públicos de las empresas.'
+    }
+  },
+  {
+    id: 'piletas_ir',
+    grupo: 'mineria',
+    nombre: 'Piletas de litio en infrarrojo',
+    frase: 'Las mismas piletas en falso color, año por año (2012–2026)',
+    nivel: 0,
+    imagen: { plantilla: 'datos/ee/piletas_ir_{año}.jpg', limites: PILETAS_VISTA },
+    firmas: ['NIR', 'SWIR 1', 'Rojo'],
+    años: PILETAS_SERIE.años,
+    opacidad: 1,
+    leyenda: { colores: [
+      ['#2a2ad0', 'Salmuera de las piletas (azul o violeta)'],
+      ['#e86ad6', 'Sal mojada (rosa)'],
+      ['#f2eef2', 'Sal seca (blanco)'],
+      ['#9fc79a', 'Suelo seco']
+    ] },
+    info: {
+      que: 'La zona de las piletas de Olaroz y Cauchari–Olaroz en la época seca de cada año, en infrarrojo y sin pintar nada encima.',
+      como: 'Combinación "Vegetación y agua" del Atlas de Óptica Ambiental: Sentinel-2 B8A-B11-B4 desde 2017 y Landsat 5-6-4 antes. La salmuera de las piletas es agua con sal disuelta: se traga el infrarrojo y queda oscura sobre la costra blanca del salar.',
+      leer: 'Compará 2013 con 2026 moviendo la línea: los rectángulos azules que aparecen son las piletas.',
+      cuidado: 'Desde 2017 es Sentinel-2 (cuadros de 20 metros en el infrarrojo); antes, Landsat (30 metros). Las piletas recién llenadas o con sal cristalizada cambian de color de un año a otro. El color del salar (rosa si está mojado, blanco si está seco) cambia con la lluvia de cada año: solo no alcanza para decir por qué cambió. En 2012 solo había Landsat 7, que tiene rayas sin datos.',
+      fuente: 'Sentinel-2 (Copernicus, Agencia Espacial Europea) y Landsat 7 y 8 (USGS/NASA), procesado por Yaku en Google Earth Engine.'
     }
   },
   {

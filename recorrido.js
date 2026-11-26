@@ -32,7 +32,7 @@ const RECORRIDO = [
     titulo: 'La laguna pierde agua',
     texto: () => {
       const g = HALLAZGOS.agua.guayatayoc;
-      return `Los satélites Landsat miran esta laguna desde 1984. En el ${g.pct_perdida} % de la superficie donde alguna vez hubo agua, hoy el agua aparece menos seguido que en 1984–1999. El rojo marca esos lugares. ${fraseAguaYLluvia(-g.pct_perdida, lluviaCuenca())} ${fraseFuentesLluvia()}`;
+      return `Los satélites Landsat miran esta laguna desde 1984. En el ${g.pct_perdida} % de la superficie donde alguna vez hubo agua, hoy el agua aparece menos seguido que en 1984–1999. El rojo marca esos lugares. ${fraseAguaYLluvia(-g.pct_perdida, lluviaCuenca(), false)} ${fraseFuentesLluvia()}`;
     },
     lugar: 'guayatayoc',
     zoom: 10,

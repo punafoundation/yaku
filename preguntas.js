@@ -1,5 +1,5 @@
 // =====================================================================
-// LAS 4 PREGUNTAS DE YAKU (pantalla de inicio y botones de arriba)
+// LAS PREGUNTAS DE YAKU (pantalla de inicio y botones de arriba)
 // Cada pregunta prende las capas justas para responderla.
 // Para cambiar un texto o las capas de una pregunta, editalo acá.
 // No hace falta tocar app.js.
@@ -31,7 +31,7 @@ const PREGUNTAS = [
     opciones: [
       {
         nombre: 'Este año',
-        texto: 'El azul es el agua que vio el satélite. Mové el año abajo o cambiá entre lluvias y seca. Tocá un lugar para saber qué pasó ahí.',
+        texto: 'El azul es el agua que vio el satélite. Con «Línea de tiempo» cambiás el año y la época (lluvias o seca). Tocá un lugar para saber qué pasó ahí.',
         capas: ['sentinel', 'agua_estacion', 'cuenca'],
         lugar: 'guayatayoc',
         zoom: 9,
@@ -44,6 +44,15 @@ const PREGUNTAS = [
         capas: ['sentinel', 'agua_cambio', 'cuenca'],
         lugar: 'guayatayoc',
         zoom: 9
+      },
+      {
+        nombre: 'En infrarrojo',
+        texto: 'Colores que el ojo no ve. El agua se traga el infrarrojo: lo oscuro es agua, lo rosa es sal mojada, lo naranja son vegas y lo blanco es sal seca. Cambiá entre lluvias y seca.',
+        capas: ['infrarrojo', 'cuenca'],
+        lugar: 'guayatayoc',
+        zoom: 9,
+        año: 2026,
+        estacion: 'lluvias'
       }
     ]
   },
@@ -56,7 +65,7 @@ const PREGUNTAS = [
     opciones: [
       {
         nombre: 'Este año',
-        texto: 'Verde: vega verde. Amarillo: vega seca. Marrón: lugares que fueron vega y hoy no tienen pasto. Mové el año abajo para comparar.',
+        texto: 'Verde: vega verde. Amarillo: vega seca. Marrón: lugares que fueron vega y hoy no tienen pasto. Con «Línea de tiempo» cambiás el año para comparar.',
         capas: ['sentinel', 'vegas_3', 'cuenca'],
         lugar: 'cuenca',
         año: 2026,
@@ -64,7 +73,7 @@ const PREGUNTAS = [
       },
       {
         nombre: 'Año por año',
-        texto: 'Qué tan verde estuvo el pasto cada año desde 2001. Tocá el botón amarillo de abajo para ver los años uno tras otro.',
+        texto: 'Qué tan verde estuvo el pasto cada año desde 2001. Abrí «Línea de tiempo» y tocá el botón amarillo para ver los años uno tras otro.',
         capas: ['sentinel', 'verdor', 'cuenca'],
         lugar: 'cuenca',
         año: 2026,
@@ -81,12 +90,29 @@ const PREGUNTAS = [
     opciones: [
       {
         nombre: 'Piletas de litio',
-        texto: 'Las piletas de Olaroz y Cauchari–Olaroz, en el borde oeste de la cuenca. Mové el año abajo para ver cómo crecieron desde 2012.',
+        texto: 'Las piletas de Olaroz y Cauchari–Olaroz, en el borde oeste de la cuenca. Abrí «Línea de tiempo» y mové el año para ver cómo crecieron desde 2013.',
         capas: ['piletas'],
-        lugar: [-66.745, -23.6],
-        zoom: 11,
+        lugar: [-66.75, -23.6],
+        zoom: 12,
         año: 2026,
         ficha: 'piletas'
+      },
+      {
+        nombre: 'Piletas: antes y después',
+        texto: 'A la izquierda, 2013: recién aparecía la primera pileta de Olaroz. A la derecha, 2026. Mové la línea blanca para comparar.',
+        capas: ['piletas'],
+        lugar: [-66.75, -23.6],
+        zoom: 12,
+        comparar: [2013, 2026],
+        ficha: 'piletas'
+      },
+      {
+        nombre: 'Piletas en infrarrojo',
+        texto: 'Las mismas piletas en infrarrojo, sin pintar nada. La salmuera se traga el infrarrojo y se ve azul; la sal seca queda blanca y la mojada, rosa. Compará 2013 con 2026.',
+        capas: ['piletas_ir'],
+        lugar: [-66.75, -23.6],
+        zoom: 12,
+        comparar: [2013, 2026]
       },
       {
         nombre: 'Cambios del agua',
@@ -103,7 +129,12 @@ const PREGUNTAS = [
         comparar: [2016, 2025]
       }
     ]
-  },
+  }
+];
+
+// Guardada por ahora (pedido de Victoria, 25/11/2026): vuelve cuando haya registros reales de los monitores.
+// Para mostrarla de nuevo, pasá este bloque adentro de PREGUNTAS.
+const PREGUNTAS_GUARDADAS = [
   {
     id: 'comunidad',
     corto: 'Comunidad',
