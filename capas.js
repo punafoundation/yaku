@@ -269,6 +269,24 @@ const CAPAS = [
     }
   },
   {
+    id: 'piletas',
+    grupo: 'mineria',
+    nombre: 'Piletas de litio (Olaroz y Cauchari)',
+    frase: 'Cómo crecieron las piletas de evaporación, año por año (2012–2026)',
+    nivel: 1,
+    imagen: { plantilla: 'datos/ee/piletas_{año}.png', limites: PILETAS_VISTA },
+    años: PILETAS_SERIE.años,
+    opacidad: 1,
+    leyenda: { colores: [['#e0a82e', 'Piletas de evaporación de salmuera']] },
+    info: {
+      que: 'Las piletas donde las empresas de litio dejan evaporar al sol la salmuera que bombean del salar. Cada año se ve la imagen del satélite de la época seca con las piletas pintadas.',
+      como: 'La salmuera es agua: se traga la luz infrarroja de onda corta (SWIR). Por eso el índice de agua MNDWI da positivo en las piletas y negativo en la costra de sal, que brilla en todas las bandas. Se cuenta como pileta el lugar con salmuera en la mitad o más de las pasadas de la época seca, donde antes de los proyectos no había agua.',
+      leer: 'Mové el año abajo para ver cómo aparecen y crecen las piletas. Tocá "Ver los números" para saber cuántas hectáreas ocupan y cuánta agua representan.',
+      cuidado: 'Landsat mide cuadros de 30 metros: los bordes de cada pileta tienen un error de algunas hectáreas. Una pileta vacía o en cosecha de sal puede no contarse ese año.',
+      fuente: 'Landsat 5, 7, 8 y 9 (USGS/NASA), procesado por Yaku en Google Earth Engine. Datos de producción y de la salmuera: informes públicos de las empresas.'
+    }
+  },
+  {
     id: 'cambios_seca',
     grupo: 'mineria',
     nombre: 'Cambios para revisar',

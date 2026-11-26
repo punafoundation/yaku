@@ -635,6 +635,110 @@ function abrirFichaPunto(p) {
 }
 
 // ---------------------------------------------------------------------
+// Piletas de litio: superficie medida por Yaku (datos/piletas.js) y datos
+// públicos de las empresas (datos/piletas_datos.js). Todo es aproximado.
+// ---------------------------------------------------------------------
+
+const LITIO_EN_CARBONATO = 0.1879; // 1 tonelada de carbonato de litio tiene 188 kg de litio
+const miles = (n) => Math.round(n).toLocaleString('es-AR');
+const millones = (n) => (n >= 1e9 ? coma(n / 1e9, 1) + ' mil millones' : miles(n / 1e6) + ' millones');
+
+// Metros cúbicos de salmuera que hay que bombear para producir esas toneladas de carbonato
+function salmueraBombeada(toneladas, litioMgL, recuperacion) {
+  const kgLitio = toneladas * 1000 * LITIO_EN_CARBONATO;
+  return kgLitio / ((litioMgL / 1000) * recuperacion); // mg/L = g/m³; /1000 = kg/m³
+}
+
+function graficoPiletas() {
+  const caja = el('figure', 'grafico');
+  caja.append(el('div', 'grafico-leyenda', 'Hectáreas de piletas cada año'));
+  const { años, olaroz, cauchari } = PILETAS_SERIE;
+  const W = 340, H = 160, m = { izq: 40, der: 8, arr: 10, aba: 24 };
+  const total = años.map((_, i) => olaroz[i] + cauchari[i]);
+  const techo = Math.ceil(Math.max(...total) / 500) * 500 || 500;
+  const paso = (W - m.izq - m.der) / años.length;
+  const y = (v) => H - m.aba - (v / techo) * (H - m.arr - m.aba);
+  const dibujo = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Hectáreas de piletas cada año' });
+  for (let v = 0; v <= techo; v += techo / 4) {
+    dibujo.append(svg('line', { x1: m.izq, x2: W - m.der, y1: y(v), y2: y(v), class: 'grilla' }));
+    dibujo.append(svg('text', { x: m.izq - 6, y: y(v) + 4, class: 'eje', 'text-anchor': 'end' }, miles(v)));
+  }
+  años.forEach((a, i) => {
+    const x = m.izq + i * paso + 1, ancho = Math.max(1, paso - 2);
+    dibujo.append(svg('rect', { x, y: y(olaroz[i]), width: ancho, height: H - m.aba - y(olaroz[i]), fill: '#b4602a', rx: 1.5 }));
+    dibujo.append(svg('rect', { x, y: y(total[i]), width: ancho, height: y(olaroz[i]) - y(total[i]), fill: '#e0a82e', rx: 1.5 }));
+    if (i === 0 || i === años.length - 1 || (a % 5 === 0 && años.length - 1 - i > 1)) {
+      dibujo.append(svg('text', { x: x + ancho / 2, y: H - 6, class: 'eje', 'text-anchor': 'middle' }, a));
+    }
+  });
+  caja.append(dibujo);
+  const leyenda = el('ul', 'leyenda-mini');
+  for (const [color, nombre] of [['#b4602a', 'Olaroz'], ['#e0a82e', 'Cauchari–Olaroz']]) {
+    const li = el('li');
+    const muestra = el('span', 'muestra');
+    muestra.style.background = color;
+    li.append(muestra, el('span', null, nombre));
+    leyenda.append(li);
+  }
+  caja.append(leyenda);
+  return caja;
+}
+
+function abrirFichaPiletas() {
+  const S = PILETAS_SERIE, n = S.años.length - 1;
+  const hoy = S.años[n];
+  const primero = S.años.findIndex((_, i) => S.olaroz[i] + S.cauchari[i] >= 50);
+  const haHoy = S.olaroz[n] + S.cauchari[n];
+  const C = PROYECTOS_LITIO.cauchari, O = PROYECTOS_LITIO.olaroz;
+  const partes = [];
+
+  partes.push(seccion('Cuánto crecieron',
+    `En ${S.años[primero]} el satélite ya ve las primeras piletas: unas ${miles(S.olaroz[primero] + S.cauchari[primero])} hectáreas. ` +
+    `En ${hoy} ocupan unas ${miles(haHoy)} hectáreas (${coma(haHoy / 100, 1)} km²): ${miles(S.olaroz[n])} de Olaroz y ${miles(S.cauchari[n])} de Cauchari–Olaroz. ` +
+    `Es como ${miles(haHoy / 0.714)} canchas de fútbol.`, 'dato'));
+  partes.push(graficoPiletas());
+
+  // Cauchari–Olaroz: el proyecto con datos públicos completos
+  const añoC = Math.max(...Object.keys(C.produccion).map(Number));
+  const tC = C.produccion[añoC];
+  const iC = S.años.indexOf(añoC);
+  const bajo = salmueraBombeada(tC, C.litioSalmuera[1], C.recuperacion[1]);
+  const alto = salmueraBombeada(tC, C.litioSalmuera[0], C.recuperacion[0]);
+  const dulceAño = C.aguaDulce.map((ls) => ls * 86400 * 365); // litros por año
+  partes.push(seccion(`Cauchari–Olaroz en ${añoC}`,
+    `La empresa informa ${miles(tC)} toneladas de carbonato de litio. Para eso hay que bombear del salar entre ` +
+    `${millones(bajo * 1000)} y ${millones(alto * 1000)} de litros de salmuera por año: ` +
+    `unos ${millones((bajo + alto) / 2 * 1000 / 365)} de litros por día, como ${miles((bajo + alto) / 2 / 2500)} piletas olímpicas por año. ` +
+    `Además usa ${C.aguaDulce[0]} a ${C.aguaDulce[1]} litros por segundo de agua dulce: entre ${millones(dulceAño[0])} y ${millones(dulceAño[1])} de litros por año.`));
+  if (iC >= 0) {
+    partes.push(seccion('Lo que se evapora', `Con ${miles(S.cauchari[iC])} hectáreas de piletas y ${coma(C.evaporacion, 1)} metros de evaporación por año (dato de la empresa), ` +
+      `las piletas de Cauchari–Olaroz pueden evaporar hasta ${millones(S.cauchari[iC] * 1e4 * C.evaporacion * 1000)} de litros por año. ` +
+      'La salmuera se evapora algo más lento que el agua dulce, así que el valor real es menor. Las dos cuentas, por producción y por superficie, dan del mismo orden.'));
+  }
+
+  // Olaroz: producción por separado solo hasta 2023
+  const añoO = Math.max(...Object.keys(O.produccion).map(Number));
+  const tO = O.produccion[añoO];
+  const rinde = iC >= 0 ? tC / S.cauchari[iC] : null;
+  let textoO = `La última producción publicada es de ${añoO}: unas ${miles(tO)} toneladas (aproximado, a verificar). ` +
+    `Para eso habría que bombear entre ${millones(salmueraBombeada(tO, C.litioSalmuera[1], C.recuperacion[1]) * 1000)} y ` +
+    `${millones(salmueraBombeada(tO, C.litioSalmuera[0], C.recuperacion[0]) * 1000)} de litros de salmuera, si su salmuera es parecida a la de Cauchari–Olaroz. ` +
+    `Desde 2024 la empresa no publica la producción de Olaroz por separado.`;
+  if (rinde) {
+    textoO += ` Hoy tiene ${miles(S.olaroz[n])} hectáreas de piletas. Si rindieran como las de Cauchari–Olaroz en ${añoC} ` +
+      `(${miles(rinde)} toneladas por hectárea), producirían unas ${miles(S.olaroz[n] * rinde)} toneladas por año. Es una estimación de Yaku, no un dato de la empresa. Su capacidad declarada es de ${miles(O.capacidad)} toneladas por año.`;
+  }
+  partes.push(seccion('Olaroz', textoO));
+
+  partes.push(seccion('Para tener en cuenta',
+    'La salmuera no es agua para tomar: es agua muy salada de abajo del salar. La preocupación es si al bombearla baja el agua subterránea de la que viven las vegas y los bofedales. ' +
+    'Estos números no lo prueban ni lo descartan: eso se estudia comparando las vegas cercanas y lejanas, con la lluvia de cada año, y con los pozos. ' +
+    'Las superficies las mide Yaku con el satélite; la producción, la salmuera y el agua dulce son lo que informan las empresas.', 'cuidado'));
+  partes.push(seccion('De dónde salen los datos', [...C.fuentes, ...O.fuentes, 'Superficie de piletas: Landsat 30 m, época seca, procesado por Yaku en Google Earth Engine.'].join(' '), 'fuente'));
+  abrirFicha('Piletas de litio de Olaroz y Cauchari–Olaroz', partes);
+}
+
+// ---------------------------------------------------------------------
 // "¿Qué pasó en este lugar?": Yaku lee los datos donde se toca el mapa
 // y los cuenta con palabras. Las lecturas son aproximadas.
 // ---------------------------------------------------------------------
@@ -1468,6 +1572,7 @@ function elegirPregunta(id, numeroOpcion = 0) {
     b.addEventListener('click', () => elegirPregunta(id, i));
     opciones.append(b);
   });
+  $('respuesta-numeros').hidden = opcion.ficha !== 'piletas';
   $('respuesta').hidden = false;
   // En "Antes y ahora" la tarjeta baja un poco para no tapar los años
   $('respuesta').classList.toggle('con-anos', !!opcion.comparar);
@@ -1500,6 +1605,7 @@ function armarPreguntas() {
   $('portada-cerrar').addEventListener('click', () => { $('portada').hidden = true; });
   $('portada-recorrido').addEventListener('click', () => { $('portada').hidden = true; abrirRecorrido(true); });
   $('respuesta-cerrar').addEventListener('click', () => { $('respuesta').hidden = true; });
+  $('respuesta-numeros').addEventListener('click', abrirFichaPiletas);
 }
 
 // ---------------------------------------------------------------------

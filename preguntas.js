@@ -18,6 +18,7 @@
 //     zoom      (opcional) qué tan cerca (8 lejos, 12 cerca)
 //     año, estacion  (opcional) año y época que se muestran
 //     comparar  (opcional) [año antes, año ahora] para abrir "Antes y ahora"
+//     ficha     (opcional) 'piletas': agrega el botón "Ver los números"
 // =====================================================================
 
 const PREGUNTAS = [
@@ -78,6 +79,15 @@ const PREGUNTAS = [
     frase: 'Cambios recientes para ir a mirar',
     icono: 'nuevo',
     opciones: [
+      {
+        nombre: 'Piletas de litio',
+        texto: 'Las piletas de Olaroz y Cauchari–Olaroz, en el borde oeste de la cuenca. Mové el año abajo para ver cómo crecieron desde 2012.',
+        capas: ['piletas'],
+        lugar: [-66.745, -23.6],
+        zoom: 11,
+        año: 2026,
+        ficha: 'piletas'
+      },
       {
         nombre: 'Cambios del agua',
         texto: 'Manchas de agua que aparecieron o desaparecieron en la época seca, comparando 2019–2021 con 2024–2026. Son lugares para ir a ver, no pruebas.',
