@@ -81,11 +81,14 @@ function estiloBase() {
     return {
       version: 8,
       sources: {
-        satelite: { type: 'image', url: LOCAL.fondo.url, coordinates: esquinas(LOCAL.fondo.limites) }
+        satelite: { type: 'image', url: LOCAL.fondo.url, coordinates: esquinas(LOCAL.fondo.limites) },
+        // Más nitidez alrededor de las piletas (mismo mosaico, más cerca)
+        ...(LOCAL.fondoDetalle ? { 'satelite-detalle': { type: 'image', url: LOCAL.fondoDetalle.url, coordinates: esquinas(LOCAL.fondoDetalle.limites) } } : {})
       },
       layers: [
         { id: 'fondo-color', type: 'background', paint: { 'background-color': '#d9cdb8' } },
         { id: 'fondo-satelite', type: 'raster', source: 'satelite' },
+        ...(LOCAL.fondoDetalle ? [{ id: 'fondo-detalle', type: 'raster', source: 'satelite-detalle' }] : []),
         // Marca invisible: las capas de datos se ponen debajo de esta
         { id: 'nombres', type: 'background', paint: { 'background-opacity': 0 } }
       ]
