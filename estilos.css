@@ -426,27 +426,35 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
   border: 1px solid var(--linea); background: var(--hoja); color: var(--agua); display: none; place-items: center;
 }
 
-/* Celular y tablet: la línea de tiempo no ocupa lugar fijo; se abre flotando sobre el mapa */
+/* La línea de tiempo no ocupa lugar fijo: se abre flotando sobre el mapa (celular y computadora) */
+body { grid-template-rows: var(--alto-barra) auto 1fr; grid-template-areas: "barra" "preguntas" "mapas"; }
+.tiempo {
+  position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+  border: 0; border-radius: var(--radio); box-shadow: var(--sombra);
+  padding: 10px 52px 10px 12px; gap: 6px;
+  display: none;
+}
+body.ver-tiempo .tiempo { display: grid; }
+body.ver-tiempo .chip-tiempo { display: none; }
+.tiempo-ocultar { display: grid; }
+.play { width: 44px; height: 44px; }
+.ano-grande { font-size: 1.3rem; }
+.extremos { display: none; }
+.tiempo-fila.botones { gap: 8px; }
+.boton-comparar { min-height: 40px; padding: 0 12px; }
+.estacion button { min-height: 40px; }
 @media (max-width: 899px) {
-  body { grid-template-rows: var(--alto-barra) auto 1fr; grid-template-areas: "barra" "preguntas" "mapas"; }
-  .tiempo {
-    position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 6;
-    border: 0; border-radius: var(--radio); box-shadow: var(--sombra);
-    padding: 10px 52px 10px 12px; gap: 6px;
-    display: none;
-  }
-  body.ver-tiempo .tiempo { display: grid; }
-  body.ver-tiempo .chip-tiempo { display: none; }
-  .tiempo-ocultar { display: grid; }
-  .play { width: 44px; height: 44px; }
-  .ano-grande { font-size: 1.3rem; }
-  .extremos { display: none; }
-  .tiempo-fila.botones { gap: 8px; }
-  .boton-comparar { min-height: 40px; padding: 0 12px; }
-  .estacion button { min-height: 40px; }
   .respuesta { width: calc(100% - 76px); padding: 10px 12px; gap: 6px; }
   .respuesta p { font-size: .95rem; }
 }
+/* Computadora: una sola fila angosta, abajo a la derecha (a la izquierda queda la leyenda) */
 @media (min-width: 900px) {
-  .chip-tiempo, .boton-tiempo, .plegar { display: none !important; }
+  .plegar { display: none !important; }
+  .tiempo {
+    left: auto; right: 56px; width: min(760px, calc(100vw - 440px));
+    grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; padding: 8px 52px 8px 10px;
+  }
+  .tiempo-ocultar { top: 50%; transform: translateY(-50%); }
+  .tiempo .sin-tiempo { grid-column: 1 / -1; }
+  .chip-tiempo { bottom: 36px; right: 56px; }
 }
