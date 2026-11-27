@@ -67,7 +67,7 @@ const RECORRIDO = [
     texto: 'Cualquier persona puede tocar un lugar del mapa y Yaku le cuenta qué pasó ahí: si se perdió agua, cómo cambió el verdor en 26 años y cuánto llovió. Probalo cuando termine el recorrido.',
     lugar: 'guayatayoc',
     zoom: 9,
-    capas: ['sentinel', 'agua_40'],
+    capas: ['sentinel', 'agua_cambio'],
     año: 2025
   },
   {

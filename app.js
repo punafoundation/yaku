@@ -326,7 +326,8 @@ function armarPanel() {
   // En el artefacto el fondo es siempre la imagen satelital
   if (LOCAL) document.querySelector('.fondo-elegir').hidden = true;
   for (const grupo of GRUPOS) {
-    const capas = CAPAS.filter((c) => c.grupo === grupo.id);
+    // Las capas guardadas y las que todavía no tienen datos no se muestran (pedido de Victoria, 27/11/2026)
+    const capas = CAPAS.filter((c) => c.grupo === grupo.id && !c.guardada && !c.proximamente);
     if (!capas.length) continue;
     const bloque = el('section', 'grupo');
     bloque.append(el('h3', null, grupo.nombre));

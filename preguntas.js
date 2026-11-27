@@ -121,20 +121,6 @@ const PREGUNTAS = [
         lugar: [-66.75, -23.6],
         zoom: 12,
         comparar: [2013, 2026]
-      },
-      {
-        nombre: 'Cambios del agua',
-        texto: 'Manchas de agua que aparecieron o desaparecieron en la época seca, comparando 2019–2021 con 2024–2026. Son lugares para ir a ver, no pruebas.',
-        capas: ['sentinel', 'cambios_seca', 'cuenca'],
-        lugar: 'cuenca'
-      },
-      {
-        nombre: 'Fotos del satélite',
-        texto: 'Compará el mismo lugar en dos años moviendo la línea blanca. Sirve para ver caminos, piletas o movimientos de suelo nuevos.',
-        capas: ['sentinel', 'cuenca'],
-        lugar: 'salinas',
-        zoom: 10,
-        comparar: [2016, 2025]
       }
     ]
   }

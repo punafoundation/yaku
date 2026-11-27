@@ -20,6 +20,7 @@
 //               'agua_frecuencia', 'agua_cambio' o 'ndvi'
 //   imagen      (opcional) en vez de teselas, una imagen por año y época, calculada en Earth Engine:
 //               { plantilla: 'datos/ee/..._{año}_{estacion}.png', limites: [oeste, sur, este, norte] }
+//   guardada  (opcional) true: no aparece en «Todas las capas», pero sus datos se siguen usando al tocar el mapa
 //   firmas      (opcional) bandas que usa la imagen: agrega a la ficha el gráfico de firmas espectrales
 //   estaciones  (opcional) true si la capa tiene época de lluvias y seca
 //   proximamente  true si todavía no tiene datos
@@ -51,6 +52,7 @@ const CAPAS = [
   // ------------------------------------------------------------ AGUA
   {
     id: 'agua_40',
+    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
     grupo: 'agua',
     nombre: 'Agua en 40 años',
     frase: 'Dónde hubo agua siempre y dónde solo a veces (1984–2021)',
@@ -133,6 +135,7 @@ const CAPAS = [
   },
   {
     id: 'humedad',
+    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
     grupo: 'agua',
     nombre: 'Humedad y agua',
     frase: 'Qué tan húmedo está el suelo, de seco a agua, 2019–2026',
@@ -152,6 +155,7 @@ const CAPAS = [
   },
   {
     id: 'lluvia',
+    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
     grupo: 'agua',
     nombre: 'Lluvia del año',
     frase: 'Dónde llovió más o menos que lo normal, año por año (1984–2026)',
@@ -357,6 +361,7 @@ const CAPAS = [
   },
   {
     id: 'cambios_seca',
+    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
     grupo: 'mineria',
     nombre: 'Cambios para revisar',
     frase: 'Agua que aparece o desaparece en la época seca (2019–2021 contra 2024–2026)',
@@ -407,6 +412,7 @@ const CAPAS = [
   // ------------------------------------------------------------ COMUNIDAD
   {
     id: 'puntos',
+    guardada: !HAY_PUNTOS_REALES, // los de ejemplo no se muestran en «Todas las capas»; vuelven solos cuando haya registros reales
     grupo: 'comunidad',
     nombre: HAY_PUNTOS_REALES ? 'Puntos de monitoreo' : 'Puntos de monitoreo (ejemplo)',
     frase: HAY_PUNTOS_REALES ? 'Fotos, agua de pozos y observaciones de los monitores' : 'Fotos, agua de pozos y observaciones. Datos inventados de muestra',
