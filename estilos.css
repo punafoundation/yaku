@@ -386,7 +386,7 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
 .respuesta-opciones button.activo { background: var(--agua); color: #fff; border-color: var(--agua); }
 
 /* "Todas las capas" en la compu, "Capas" en el celular */
-@media (max-width: 600px) { .solo-grande { display: none; } }
+@media (max-width: 600px) { .solo-grande { display: none; } .boton-capas { width: 44px; padding: 0 !important; justify-content: center; } }
 @media (min-width: 601px) { .solo-chico { display: none; } }
 @media (min-width: 700px) {
   .portada-botones { grid-template-columns: 1fr 1fr; }
