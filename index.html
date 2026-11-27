@@ -40,8 +40,8 @@
       Recorrido
     </button>
     <button class="boton-capas" id="abrir-capas" aria-controls="panel" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8.5l10 5.5 10-5.5L12 3zm-7.6 9.3L2 13.6 12 19l10-5.4-2.4-1.3L12 16.4l-7.6-4.1z" fill="currentColor"/></svg>
-      <span class="solo-grande">Todas las capas</span><span class="solo-chico">Capas</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg>
+      Sobre Yaku
     </button>
     </div>
   </header>
@@ -50,9 +50,9 @@
   <nav class="preguntas" id="preguntas" aria-label="Preguntas"></nav>
 
   <!-- Panel de capas -->
-  <aside class="panel" id="panel" aria-label="Capas del mapa">
+  <aside class="panel" id="panel" aria-label="Sobre Yaku">
     <div class="panel-cabeza">
-      <h2>Todas las capas</h2>
+      <h2>Sobre Yaku</h2>
       <button class="cerrar" id="cerrar-capas" aria-label="Cerrar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
       </button>
@@ -66,7 +66,7 @@
       <button data-fondo="satelite" class="activo">Satélite</button>
       <button data-fondo="mapa">Mapa</button>
     </div>
-    <div id="lista-capas"></div>
+    <div id="lista-capas" hidden></div>
     <button class="boton-acerca" id="boton-acerca">Acerca de Yaku</button>
   </aside>
 
