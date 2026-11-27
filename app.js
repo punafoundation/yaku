@@ -1560,12 +1560,10 @@ function abrirResumen() {
 
 function abrirAcerca() {
   abrirFicha('Acerca de Yaku', [
-    seccion('Quién la creó',
-      'Yaku fue creada por Fundación Puna. Es una herramienta libre y gratuita para las comunidades de la cuenca de Salinas Grandes y Laguna de Guayatayoc, y para todos los pueblos que quieran usarla para cuidar su agua y su territorio. El código y los textos se pueden copiar, adaptar y compartir.'),
-    seccion('Los datos son de las comunidades',
-      'Lo que registren las comunidades les pertenece y ellas deciden qué se muestra. Los lugares sensibles, como los ojos de agua y los sitios sagrados, no se publican. Se respeta el protocolo de consulta Kachi Yupi de la cuenca.', 'atlas'),
-    seccion('Cómo se hizo',
-      'La base científica es el Atlas de Óptica Ambiental, armado en el taller "Óptica ondulatoria aplicada al monitoreo ambiental" de la Facultad de Ciencias Agrarias de la UNJu, sede Humahuaca (docente: Ing. Agr. Paul Toconás). Las capas vienen de Sentinel-2 (Agencia Espacial Europea, procesado en Google Earth Engine), Landsat y Global Surface Water (Comisión Europea), MODIS (NASA), los glaciares del IANIGLA y la lluvia de CHIRPS (Universidad de California Santa Bárbara).', 'fuente')
+    seccion('Qué es',
+      'Yaku es una herramienta de monitoreo ambiental hecha por Fundación Puna. Sirve para seguir los rastros del agua, ver cómo cambian las vegas y detectar pasivos ambientales con imágenes de satélite. Es libre y gratuita, y se puede adaptar a otros territorios.'),
+    seccion('De dónde salen los datos',
+      'Sentinel-2 (Agencia Espacial Europea, procesado en Google Earth Engine), Landsat y Global Surface Water (Comisión Europea), MODIS (NASA), glaciares del IANIGLA y lluvia de CHIRPS (Universidad de California Santa Bárbara).', 'fuente')
   ]);
 }
 
