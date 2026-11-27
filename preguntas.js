@@ -126,7 +126,7 @@ const PREGUNTAS = [
   }
 ];
 
-// Guardada por ahora (pedido de Victoria, 25/11/2026): vuelve cuando haya registros reales de los monitores.
+// Guardada por ahora (pedido del equipo, 25/11/2026): vuelve cuando haya registros reales de los monitores.
 // Para mostrarla de nuevo, pasá este bloque adentro de PREGUNTAS.
 const PREGUNTAS_GUARDADAS = [
   {
