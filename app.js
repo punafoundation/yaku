@@ -109,9 +109,10 @@ function estiloBase() {
         attribution: '© colaboradores de OpenStreetMap'
       },
       nombres: {
-        type: 'raster', tileSize: 256, maxzoom: 18,
-        tiles: ['https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png'],
-        attribution: 'Nombres: © CARTO, © colaboradores de OpenStreetMap'
+        // Nombres de pueblos y límites de Esri, sin clave (CARTO empezó a pedir clave en nov. 2026)
+        type: 'raster', tileSize: 256, maxzoom: 13,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+        attribution: 'Nombres: Esri, HERE, Garmin, © colaboradores de OpenStreetMap'
       }
     },
     layers: [
