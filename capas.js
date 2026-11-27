@@ -315,6 +315,23 @@ const CAPAS = [
     }
   },
   {
+    id: 'piletas_una',
+    grupo: 'mineria',
+    nombre: 'Cada pileta (tocala)',
+    frase: 'Las piletas de 2026 una por una: tamaño, agua que evapora y litio estimado',
+    nivel: 3,
+    tipo: 'piletas',
+    datos: PILETAS_CADA_UNA, // viene de datos/piletas_cada_una.js
+    leyenda: { colores: [['#ffffff', 'Borde de cada pileta (tocala para ver sus números)']] },
+    info: {
+      que: 'Cada pileta de evaporación de Olaroz y Cauchari–Olaroz, separada de las demás. Al tocar una, Yaku cuenta su tamaño, el agua que se evapora por año y cuánto litio tendría.',
+      como: 'En la imagen de Sentinel-2 de 2026 (cuadros de 10 metros) la salmuera se traga el infrarrojo de onda corta y los bordos de tierra no. Así se ve dónde termina una pileta y empieza la otra.',
+      leer: 'El tamaño está medido. El agua evaporada se calcula con el tamaño y la evaporación que usa la empresa. La salmuera y el litio son estimados, con una profundidad supuesta.',
+      cuidado: 'Una pileta vacía o en cosecha de sal puede faltar o salir más chica. Dos piletas con un bordo muy fino pueden salir juntas. El satélite no ve la profundidad ni cuánto litio hay adentro.',
+      fuente: 'Sentinel-2 (Copernicus, Agencia Espacial Europea), procesado por Yaku en Google Earth Engine. Evaporación y litio en la salmuera: informes técnicos públicos de las empresas.'
+    }
+  },
+  {
     id: 'piletas_ir',
     grupo: 'mineria',
     nombre: 'Piletas de litio en infrarrojo',

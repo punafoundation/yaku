@@ -150,7 +150,7 @@ function crearMapa(contenedor) {
   mapa.on('click', 'puntos', (e) => abrirFichaPunto(e.features[0].properties));
   // Tocar cualquier otro lugar: Yaku cuenta qué pasó ahí
   mapa.on('click', (e) => {
-    const tocables = ['puntos', 'glaciares', 'glaciares-centro'].filter((id) => mapa.getLayer(id));
+    const tocables = ['puntos', 'glaciares', 'glaciares-centro', 'piletas_una'].filter((id) => mapa.getLayer(id));
     const hayPunto = tocables.length && mapa.queryRenderedFeatures(e.point, { layers: tocables }).length;
     if (!hayPunto) contarLugar(mapa, [e.lngLat.lng, e.lngLat.lat]);
   });
@@ -206,8 +206,8 @@ function sincronizar(mapa, año) {
       continue;
     }
 
-    if (capa.tipo === 'puntos' || capa.tipo === 'linea' || capa.tipo === 'poligonos') {
-      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos }[capa.tipo];
+    if (['puntos', 'linea', 'poligonos', 'piletas'].includes(capa.tipo)) {
+      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas }[capa.tipo];
       if (!existe) agregar(mapa, capa);
       // los puntos, líneas y polígonos siempre arriba de las imágenes
       for (const id of [capa.id, capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
@@ -268,6 +268,32 @@ function agregarPoligonos(mapa, capa) {
     mapa.on('mouseenter', id, () => (mapa.getCanvas().style.cursor = 'pointer'));
     mapa.on('mouseleave', id, () => (mapa.getCanvas().style.cursor = ''));
   }
+}
+
+// Cada pileta de litio por separado: se toca y cuenta su tamaño, el agua que evapora y el litio estimado
+function agregarPiletas(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  // Relleno casi invisible: sirve para poder tocar la pileta
+  mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.04 } });
+  mapa.addLayer({
+    id: capa.id + '-borde', type: 'line', source: capa.id,
+    paint: { 'line-color': '#ffffff', 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 2] }
+  });
+  // La pileta elegida, con borde oro grueso
+  mapa.addLayer({
+    id: capa.id + '-centro', type: 'line', source: capa.id, filter: ['==', ['get', 'id'], mapa.piletaElegida || ''],
+    paint: { 'line-color': '#e0a82e', 'line-width': 4 }
+  });
+  if (mapa.piletasListas) return; // los toques se anotan una sola vez
+  mapa.piletasListas = true;
+  mapa.on('click', capa.id, (e) => {
+    const p = e.features[0].properties;
+    mapa.piletaElegida = p.id;
+    if (mapa.getLayer(capa.id + '-centro')) mapa.setFilter(capa.id + '-centro', ['==', ['get', 'id'], p.id]);
+    abrirFichaPileta(p);
+  });
+  mapa.on('mouseenter', capa.id, () => (mapa.getCanvas().style.cursor = 'pointer'));
+  mapa.on('mouseleave', capa.id, () => (mapa.getCanvas().style.cursor = ''));
 }
 
 function agregarLinea(mapa, capa) {
@@ -753,6 +779,28 @@ function graficoPiletas() {
   }
   caja.append(leyenda);
   return caja;
+}
+
+// Ficha de UNA pileta (se abre al tocarla). Tamaño medido; agua evaporada calculada; salmuera y litio estimados.
+function abrirFichaPileta(p) {
+  const proy = PROYECTOS_LITIO[p.complejo];
+  const m2 = p.ha * 10000;
+  const [hMin, hMax] = PROFUNDIDAD_PILETAS.metros;
+  const evaporaM3 = m2 * proy.evaporacion;                       // metros cúbicos por año
+  const [cMin, cMax] = proy.litioSalmuera || PROYECTOS_LITIO.cauchari.litioSalmuera;
+  const [fMin, fMax] = proy.litioFinal;
+  const toneladas = (m3, mgL) => (m3 * mgL) / 1e6;              // mg/L = gramos por m³; un millón de gramos = 1 tonelada
+  const rango = (a, b) => (Math.round(a) === Math.round(b) ? miles(a) : `${miles(a)} y ${miles(b)}`);
+  const litros = (m3) => millones(m3 * 1000);
+  const canchas = Math.round(p.ha / 0.7);
+  abrirFicha(`Pileta ${p.numero} · ${proy.nombre}`, [
+    seccion('Tamaño (medido)', `Unas ${coma(p.ha, 1).replace(',0', '')} hectáreas: más o menos ${canchas} cancha${canchas === 1 ? '' : 's'} de fútbol. Medido con Sentinel-2 en ${PILETAS_CADA_UNA.año}, sin contar los bordos.`, 'dato'),
+    seccion('Agua que se evapora (calculada)', `Unos ${litros(evaporaM3)} de litros por año se van al aire desde esta pileta. Sale de multiplicar su tamaño por lo que evapora la Puna: ${coma(proy.evaporacion, 1)} metros de agua por año, el dato que usa la empresa para diseñar sus piletas.`, 'atlas'),
+    seccion('Salmuera guardada (estimada)', `Si la salmuera tiene entre ${coma(hMin, 1)} y ${coma(hMax, 0)} metro de profundidad, la pileta guarda entre ${litros(m2 * hMin)} y ${litros(m2 * hMax)} de litros. La profundidad es un supuesto: las empresas no la publican.`),
+    seccion('Litio (estimado)', `Si es salmuera recién bombeada (unos ${miles(cMin)} mg de litio por litro): entre ${rango(toneladas(m2 * hMin, cMin), toneladas(m2 * hMax, cMax))} toneladas de litio. Si es de las últimas piletas, donde la salmuera ya se concentró (${miles(fMin)} a ${miles(fMax)} mg por litro): entre ${rango(toneladas(m2 * hMin, fMin), toneladas(m2 * hMax, fMax))} toneladas. Una tonelada de litio da unas ${coma(1 / LITIO_EN_CARBONATO, 1)} toneladas de carbonato de litio.`),
+    seccion('Cuidado', 'El satélite mide el tamaño, no lo que hay adentro. No sabemos en qué paso de la cadena está cada pileta ni cuánta salmuera tiene hoy: por eso el litio va como rango. El dato real se puede pedir con la Ley 27.275 de acceso a la información pública.', 'cuidado'),
+    seccion('De dónde salen los datos', `Tamaño: Yaku, con Sentinel-2 (Copernicus). Evaporación y litio en la salmuera: informes técnicos de las empresas. ${PROFUNDIDAD_PILETAS.fuente}`, 'fuente')
+  ]);
 }
 
 function abrirFichaPiletas() {

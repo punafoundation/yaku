@@ -98,6 +98,14 @@ const PREGUNTAS = [
         ficha: 'piletas'
       },
       {
+        nombre: 'Tocá una pileta',
+        texto: 'Tocá cualquier pileta para ver cuánto mide, cuánta agua se evapora por año y cuánto litio tendría, más o menos.',
+        capas: ['piletas', 'piletas_una'],
+        lugar: [-66.75, -23.6],
+        zoom: 12.5,
+        año: 2026
+      },
+      {
         nombre: 'Piletas: antes y después',
         texto: 'A la izquierda, 2013: recién aparecía la primera pileta de Olaroz. A la derecha, 2026. Mové la línea blanca para comparar.',
         capas: ['piletas'],
