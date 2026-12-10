@@ -384,6 +384,21 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
   border: 1px solid var(--linea); background: var(--hoja); color: var(--agua);
 }
 .respuesta-opciones button.activo { background: var(--agua); color: #fff; border-color: var(--agua); }
+/* En el celular las opciones van en una sola fila que se desliza con el dedo: así no tapan el mapa (10/12/2026) */
+@media (max-width: 600px) {
+  .respuesta-opciones {
+    flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+    padding-bottom: 2px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  .respuesta-opciones::-webkit-scrollbar { display: none; }
+  .respuesta-opciones button { flex: none; white-space: nowrap; scroll-snap-align: start; }
+  .respuesta-opciones button:last-child { margin-right: 28px; }
+}
+/* Datos de una ficha en filas: nombre a la izquierda, valor a la derecha */
+.datos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.datos dt { color: var(--agua); font-weight: 700; }
+.datos dd { margin: 0; }
 
 /* "Todas las capas" en la compu, "Capas" en el celular */
 @media (max-width: 600px) { .solo-grande { display: none; } .boton-capas { width: 44px; padding: 0 !important; justify-content: center; } }

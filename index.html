@@ -115,8 +115,8 @@
     <!-- Celular: botón para abrir la línea de tiempo sin ocupar el mapa -->
     <button class="chip-tiempo" id="chip-tiempo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span id="chip-tiempo-texto">Línea de tiempo</span></button>
 
-    <!-- Pista: se va después del primer toque -->
-    <p class="pista" id="pista">Tocá cualquier lugar del mapa y Yaku te cuenta qué pasó ahí</p>
+    <!-- Pista: sin uso desde el 6/12/2026 (se sacó "¿Qué pasó en este lugar?"); queda oculta porque app.js la nombra -->
+    <p class="pista" id="pista" hidden></p>
 
     <!-- Recorrido guiado -->
     <section class="recorrido" id="recorrido" aria-live="polite" hidden>
@@ -191,6 +191,8 @@
   <script src="datos/colores_ndvi.js"></script>
   <script src="datos/cuenca.js"></script>
   <script src="datos/glaciares.js"></script>
+  <script src="datos/glaciares_jujuy.js"></script>
+  <script src="datos/catastro_minero.js"></script>
   <script src="datos/hallazgos_extra.js"></script>
   <script src="datos/lluvia.js"></script>
   <script src="datos/hallazgos.js"></script>

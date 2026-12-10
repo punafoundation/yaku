@@ -6,6 +6,8 @@
 // Zona: la cuenca de Salinas Grandes y Laguna de Guayatayoc completa (límite de HydroSHEDS en datos/cuenca.js)
 // [oeste, sur, este, norte]
 const ZONA = [-66.7, -24.6, -65.25, -22.2];
+let fichaNumeros = null; // qué abre «Ver los números» en la opción elegida
+const JUJUY = [-67.25, -24.65, -64.15, -21.75]; // toda la provincia (glaciares y catastro minero)
 
 // Estado de la página: qué está prendido y qué año se mira
 const estado = {
@@ -43,7 +45,13 @@ function el(etiqueta, clase, texto) {
 
 const capaPorId = (id) => CAPAS.find((c) => c.id === id);
 const capasActivas = () => CAPAS.filter((c) => estado.prendidas.has(c.id) && !c.proximamente);
-const capasConTiempo = () => capasActivas().filter((c) => c.años);
+// La foto del satélite de fondo ('sentinel') solo suma años cuando no hay otra capa de datos prendida:
+// así la línea de tiempo no aparece en glaciares, derechos mineros o vegas, que no cambian con el año.
+const capasConTiempo = () => {
+  const activas = capasActivas();
+  const otras = activas.filter((c) => !['sentinel', 'cuenca'].includes(c.id));
+  return activas.filter((c) => c.años && (c.id !== 'sentinel' || otras.length === 0 || otras.some((o) => o.años)));
+};
 const hayEstaciones = () => capasActivas().some((c) => c.fechas || c.estaciones);
 
 // Todos los años disponibles en las capas prendidas, ordenados
@@ -81,12 +89,14 @@ function estiloBase() {
     return {
       version: 8,
       sources: {
+        ...(LOCAL.fondoProvincia ? { 'satelite-provincia': { type: 'image', url: LOCAL.fondoProvincia.url, coordinates: esquinas(LOCAL.fondoProvincia.limites) } } : {}),
         satelite: { type: 'image', url: LOCAL.fondo.url, coordinates: esquinas(LOCAL.fondo.limites) },
         // Más nitidez alrededor de las piletas (mismo mosaico, más cerca)
         ...(LOCAL.fondoDetalle ? { 'satelite-detalle': { type: 'image', url: LOCAL.fondoDetalle.url, coordinates: esquinas(LOCAL.fondoDetalle.limites) } } : {})
       },
       layers: [
         { id: 'fondo-color', type: 'background', paint: { 'background-color': '#d9cdb8' } },
+        ...(LOCAL.fondoProvincia ? [{ id: 'fondo-provincia', type: 'raster', source: 'satelite-provincia' }] : []),
         { id: 'fondo-satelite', type: 'raster', source: 'satelite' },
         ...(LOCAL.fondoDetalle ? [{ id: 'fondo-detalle', type: 'raster', source: 'satelite-detalle' }] : []),
         // Marca invisible: las capas de datos se ponen debajo de esta
@@ -130,7 +140,7 @@ function crearMapa(contenedor) {
     style: estiloBase(),
     bounds: ZONA,
     maxZoom: LOCAL ? 14 : 16,
-    maxBounds: LOCAL ? [[ZONA[0] - 0.4, ZONA[1] - 0.3], [ZONA[2] + 0.4, ZONA[3] + 0.3]] : undefined,
+    maxBounds: LOCAL ? [[JUJUY[0] - 2.5, JUJUY[1] - 1], [JUJUY[2] + 2.5, JUJUY[3] + 1]] : undefined,
     attributionControl: {
       compact: true,
       // Las imágenes guardadas no traen sus créditos: se escriben acá
@@ -149,12 +159,8 @@ function crearMapa(contenedor) {
   }
   mapa.urls = {}; // qué dirección tiene cada capa ahora
   mapa.on('click', 'puntos', (e) => abrirFichaPunto(e.features[0].properties));
-  // Tocar cualquier otro lugar: Yaku cuenta qué pasó ahí
-  mapa.on('click', (e) => {
-    const tocables = ['puntos', 'glaciares', 'glaciares-centro', 'piletas_una'].filter((id) => mapa.getLayer(id));
-    const hayPunto = tocables.length && mapa.queryRenderedFeatures(e.point, { layers: tocables }).length;
-    if (!hayPunto) contarLugar(mapa, [e.lngLat.lng, e.lngLat.lat]);
-  });
+  // "¿Qué pasó en este lugar?" (tocar cualquier punto del mapa) se sacó el 6/12/2026:
+  // daba lecturas poco precisas. El código de contarLugar() queda abajo, sin uso.
   mapa.on('mouseenter', 'puntos', () => (mapa.getCanvas().style.cursor = 'pointer'));
   mapa.on('mouseleave', 'puntos', () => (mapa.getCanvas().style.cursor = ''));
   return mapa;
@@ -207,8 +213,8 @@ function sincronizar(mapa, año) {
       continue;
     }
 
-    if (['puntos', 'linea', 'poligonos', 'piletas'].includes(capa.tipo)) {
-      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas }[capa.tipo];
+    if (['puntos', 'linea', 'poligonos', 'piletas', 'catastro'].includes(capa.tipo)) {
+      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas, catastro: agregarCatastro }[capa.tipo];
       if (!existe) agregar(mapa, capa);
       // los puntos, líneas y polígonos siempre arriba de las imágenes
       for (const id of [capa.id, capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
@@ -229,6 +235,17 @@ function sincronizar(mapa, año) {
     }
     mapa.urls[capa.id] = url;
     mapa.moveLayer(capa.id, 'nombres'); // respeta el orden de "nivel"
+  }
+  apagarFondo(mapa);
+}
+
+// Fondo gris y oscuro cuando una capa lo pide (por ejemplo, «Dónde están las vegas»)
+function apagarFondo(mapa) {
+  const apagar = [...estado.prendidas].some((id) => { const c = capaPorId(id); return c && c.apagaFondo; });
+  for (const id of ['sentinel', 'fondo-satelite']) {
+    if (!mapa.getLayer(id)) continue;
+    mapa.setPaintProperty(id, 'raster-saturation', apagar ? -1 : 0);
+    mapa.setPaintProperty(id, 'raster-brightness-max', apagar ? 0.45 : 1);
   }
 }
 
@@ -269,6 +286,57 @@ function agregarPoligonos(mapa, capa) {
     mapa.on('mouseenter', id, () => (mapa.getCanvas().style.cursor = 'pointer'));
     mapa.on('mouseleave', id, () => (mapa.getCanvas().style.cursor = ''));
   }
+}
+
+// Catastro minero: cada derecho pintado según su tipo; se toca y abre su ficha
+const COLOR_CATASTRO = ['match', ['get', 'tipo'], 'MC', '#dd2a2a', 'MT', '#f2d22e', 'C', '#40b6d6', 'CAN', '#4caf50', '#b0a8b9'];
+const ORDEN_CATASTRO = ['match', ['get', 'tipo'], 'MC', 4, 'CAN', 3, 'MT', 2, 'C', 1, 0];
+function agregarCatastro(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, layout: { 'fill-sort-key': ORDEN_CATASTRO }, paint: { 'fill-color': COLOR_CATASTRO, 'fill-opacity': 0.3 } });
+  mapa.addLayer({
+    id: capa.id + '-borde', type: 'line', source: capa.id, layout: { 'line-sort-key': ORDEN_CATASTRO },
+    paint: { 'line-color': COLOR_CATASTRO, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 13, 2] }
+  });
+  mapa.on('click', capa.id, (e) => {
+    // Si hay varios superpuestos, se elige el de mayor rango (mina antes que cateo)
+    const rango = { MC: 4, CAN: 3, MT: 2, C: 1 };
+    const f = e.features.slice().sort((a, b) => (rango[b.properties.tipo] || 0) - (rango[a.properties.tipo] || 0))[0];
+    abrirFichaCatastro(f.properties, e.features.length);
+  });
+  mapa.on('mouseenter', capa.id, () => (mapa.getCanvas().style.cursor = 'pointer'));
+  mapa.on('mouseleave', capa.id, () => (mapa.getCanvas().style.cursor = ''));
+}
+
+function abrirFichaCatastro(p, superpuestos) {
+  const capital = (t) => t && t.charAt(0) + t.slice(1).toLowerCase();
+  const titular = p.titular;
+  const datos = [
+    ['Nombre', p.nombre], ['Mineral', capital(p.mineral)], ['Estado', capital(p.estado)],
+    ['Superficie', `${Number(p.ha).toLocaleString('es-AR')} ha`], ['Titular', titular],
+    ['Expediente', p.expediente], ['Departamento', capital(p.depto)]
+  ];
+  const que = {
+    MC: 'Una mina concedida: la provincia ya le dio al titular el derecho a explotar ese lugar. No quiere decir que esté trabajando hoy.',
+    MT: 'Un pedido de mina que todavía se está tramitando.',
+    C: 'Un cateo: un permiso para explorar y buscar minerales por un tiempo limitado.',
+    CAN: 'Una cantera: extracción de rocas, áridos o sal para construcción o uso común.'
+  }[p.tipo] || 'Un derecho minero registrado en el catastro de la provincia.';
+  const partes = [seccion('Qué es', que, 'atlas'), seccionDatos('Este derecho', datos)];
+  if (superpuestos > 1) partes.push(seccion('Ojo', `En este lugar se superponen ${superpuestos} derechos mineros. Se muestra el de mayor rango.`, 'cuidado'));
+  partes.push(seccion('De dónde salen los datos', `Catastro minero de la Secretaría de Minería de Jujuy, revisado el ${CATASTRO_MINERO.resumen.revision.split('-').reverse().join('/')}.`, 'fuente'));
+  abrirFicha(p.clase, partes);
+}
+
+function abrirFichaCatastroNumeros() {
+  const r = CATASTRO_MINERO.resumen;
+  abrirFicha('Derechos mineros en la cuenca', [
+    seccion('Cuánto ocupan', `En la parte jujeña de la cuenca hay ${r.cantidad} derechos mineros registrados. Sin contar dos veces los que se superponen, cubren unas ${r.ha_cubiertas.toLocaleString('es-AR')} hectáreas: el ${coma(r.porcentaje, 0)} % de la cuenca.`),
+    seccion('Por tipo', r.por_tipo.map(([t, n]) => `${t}: ${n}`).join(' · ') + '.'),
+    seccion('En trámite', `${r.en_tramite} de los ${r.cantidad} todavía están en trámite.`),
+    seccion('Para tener en cuenta', 'Un derecho minero no es una mina funcionando: la mayoría son permisos para explorar o pedidos. Falta la parte salteña de la cuenca.', 'cuidado'),
+    seccion('De dónde salen los datos', `Catastro minero de la Secretaría de Minería de Jujuy, revisado el ${r.revision.split('-').reverse().join('/')}. Procesado por Yaku.`, 'fuente')
+  ]);
 }
 
 // Cada pileta de litio por separado: se toca y cuenta su tamaño, el agua que evapora y el litio estimado
@@ -576,8 +644,11 @@ let mapaA, mapaB;
 
 function enlazar(a, b) {
   let moviendo = false;
-  const seguir = (desde, hacia) => () => {
-    if (moviendo) return;
+  // El mapa de la derecha (b) solo mueve al principal cuando la persona lo arrastra: si no, al acomodarse
+  // (resize, ocultarse) frenaba los viajes del mapa principal a la cuenca o a Jujuy (arreglado 10/12/2026).
+  const seguir = (desde, hacia) => (e) => {
+    if (moviendo || !estado.comparando) return;
+    if (desde === b && !e.originalEvent) return;
     moviendo = true;
     hacia.jumpTo({ center: desde.getCenter(), zoom: desde.getZoom(), bearing: desde.getBearing(), pitch: desde.getPitch() });
     moviendo = false;
@@ -624,6 +695,7 @@ function actualizarMapas() {
       enlazar(mapaA, mapaB);
     }
     mapaB.resize();
+    mapaB.jumpTo({ center: mapaA.getCenter(), zoom: mapaA.getZoom(), bearing: mapaA.getBearing(), pitch: mapaA.getPitch() });
     ubicarLinea();
     $('etiqueta-a').textContent = 'Antes: ' + estado.añoA;
     $('etiqueta-b').textContent = 'Ahora: ' + estado.añoB;
@@ -642,6 +714,15 @@ function abrirFicha(titulo, partes) {
   $('ficha-titulo').textContent = titulo;
   $('ficha-cuerpo').replaceChildren(...partes);
   $('ficha').showModal();
+}
+
+// Una sección con datos en filas (nombre: valor)
+function seccionDatos(titulo, pares) {
+  const caja = el('div');
+  const lista = el('dl', 'datos');
+  for (const [nombre, valor] of pares) if (valor) lista.append(el('dt', null, nombre), el('dd', null, String(valor)));
+  caja.append(el('h3', null, titulo), lista);
+  return caja;
 }
 
 function seccion(titulo, texto, clase) {
@@ -716,11 +797,16 @@ function abrirFichaCapa(capa) {
 }
 
 function abrirFichaGlaciar(p) {
+  const escombros = String(p.tipo).startsWith('Glaciar de escombros');
+  const donde = p.depto ? ` Departamento: ${p.depto}.` + (p.en_cuenca === true || p.en_cuenca === 'true' ? ' Está dentro de la cuenca de Salinas Grandes y Guayatayoc.' : p.subcuenca ? ` Cuenca: ${p.subcuenca}.` : '') : '';
+  const alturas = p.alt_min && p.alt_max ? `, entre los ${Number(p.alt_min).toLocaleString('es-AR')} y los ${Number(p.alt_max).toLocaleString('es-AR')} metros de altura` : '';
   abrirFicha(p.tipo, [
-    seccion('Qué es', 'Hielo cubierto por roca y sedimentos que se mueve muy despacio cuesta abajo. Guarda agua y la va soltando de a poco, sobre todo en la época seca.', 'atlas'),
-    seccion('Este glaciar', `Ocupa unas ${coma(p.km2 * 100, 1)} hectáreas, entre los ${p.alt_min.toLocaleString('es-AR')} y los ${p.alt_max.toLocaleString('es-AR')} metros de altura. Mapeado con una imagen de ${p.fecha}.`),
+    seccion('Qué es', escombros
+      ? 'Hielo cubierto por roca y sedimentos que se mueve muy despacio cuesta abajo. Guarda agua y la va soltando de a poco, sobre todo en la época seca.'
+      : 'Hielo o nieve que dura de un año a otro. Guarda agua y la va soltando de a poco, sobre todo en la época seca.', 'atlas'),
+    seccion('Este glaciar', `Ocupa unas ${coma(p.km2 * 100, 1)} hectáreas${alturas}. Mapeado con una imagen de ${p.fecha}.${donde}`),
     seccion('Protección', 'Los glaciares y el ambiente periglacial están protegidos por la Ley de Glaciares (26.639).', 'cuidado'),
-    seccion('De dónde salen los datos', 'Inventario Nacional de Glaciares (IANIGLA-CONICET), publicado en GLIMS.', 'fuente')
+    seccion('De dónde salen los datos', 'Inventario Nacional de Glaciares, actualización 2024 (IANIGLA-CONICET).', 'fuente')
   ]);
 }
 
@@ -860,7 +946,8 @@ function abrirFichaPiletas() {
 }
 
 // ---------------------------------------------------------------------
-// "¿Qué pasó en este lugar?": Yaku lee los datos donde se toca el mapa
+// "¿Qué pasó en este lugar?" — DESACTIVADO el 6/12/2026 (nadie lo llama).
+// Yaku lee los datos donde se toca el mapa
 // y los cuenta con palabras. Las lecturas son aproximadas.
 // ---------------------------------------------------------------------
 
@@ -1516,7 +1603,8 @@ function abrirResumen() {
   const lectura = fraseInterpretacion(cambioVerdorCuenca(), cambioLluviaCuenca());
   if (lectura) bloques.push(['Qué puede significar', [lectura]]);
   bloques.splice(2, 0, ['El agua de la laguna año por año (2019–2026)', frasesAguaEE()], ['Las vegas con detalle de 10 metros', frasesVegasEE()]);
-  bloques.push(['Glaciares', [`En la cuenca hay ${GLACIARES.features.length} glaciares de escombros registrados en el inventario nacional, que suman unos ${coma(GLACIARES.features.reduce((t, f) => t + f.properties.km2, 0), 1)} km². Son reservas de agua protegidas por la Ley de Glaciares (26.639).`]]);
+  const gl = GLACIARES_JUJUY.resumen;
+  bloques.push(['Glaciares', [`En la cuenca hay ${gl.ing2.en_cuenca} glaciares de escombros registrados en el inventario nacional actualizado (imágenes de 2020 y 2021), que suman unos ${coma(gl.ing2.km2_cuenca, 1)} km². En toda Jujuy son ${gl.ing2.cantidad}. En el inventario anterior (imágenes de 2008 a 2013) la cuenca tenía ${gl.ing1.en_cuenca}. Son reservas de agua protegidas por la Ley de Glaciares (26.639).`]]);
   if (typeof HALLAZGOS_EXTRA !== 'undefined' && HALLAZGOS_EXTRA.cambios_seca) {
     const c = HALLAZGOS_EXTRA.cambios_seca;
     bloques.push(['Cambios para revisar', [`En la época seca de 2024–2026 apareció agua en unos ${coma(c.km2_nueva, 1)} km² donde en 2019–2021 no había, y dejó de haber agua en unos ${coma(c.km2_perdida, 1)} km². Las manchas naranjas de la capa "Cambios para revisar" son lugares para ir a ver.`]]);
@@ -1668,7 +1756,7 @@ function volarA(lugar, zoom) {
   const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const centro = Array.isArray(lugar) ? lugar : lugar && lugar !== 'cuenca' && HALLAZGOS.lugares[lugar];
   if (centro) mapaA.flyTo({ center: centro, zoom: zoom || 10, duration: suave ? 1600 : 0, essential: true });
-  else mapaA.fitBounds(ZONA, { padding: 20, duration: suave ? 1600 : 0 });
+  else mapaA.fitBounds(lugar === 'jujuy' ? JUJUY : ZONA, { padding: 20, duration: suave ? 1600 : 0 });
 }
 
 function elegirPregunta(id, numeroOpcion = 0) {
@@ -1678,6 +1766,7 @@ function elegirPregunta(id, numeroOpcion = 0) {
   if (!$('recorrido').hidden) abrirRecorrido(false);
   $('portada').hidden = true;
   $('pista').hidden = true;
+  if ($('ficha').open) $('ficha').close();
   $('panel').classList.remove('abierto');
 
   // Prender solo las capas de esta opción
@@ -1704,9 +1793,12 @@ function elegirPregunta(id, numeroOpcion = 0) {
     b.addEventListener('click', () => elegirPregunta(id, i));
     opciones.append(b);
   });
-  $('respuesta-numeros').hidden = opcion.ficha !== 'piletas';
+  $('respuesta-numeros').hidden = !['piletas', 'catastro'].includes(opcion.ficha);
+  fichaNumeros = opcion.ficha;
   $('respuesta').hidden = false;
   plegar($('respuesta'), $('respuesta-plegar'), 'plegada', false);
+  // En el celular la fila de opciones se desliza: que se vea la elegida
+  opciones.querySelector('.activo')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   // En "Antes y ahora" la tarjeta baja un poco para no tapar los años
   $('respuesta').classList.toggle('con-anos', !!opcion.comparar);
 
@@ -1743,7 +1835,7 @@ function armarPreguntas() {
   $('respuesta-plegar').addEventListener('click', plegarRespuesta);
   $('respuesta-titulo').addEventListener('click', plegarRespuesta);
   $('respuesta-tiempo').addEventListener('click', () => verTiempo(true));
-  $('respuesta-numeros').addEventListener('click', abrirFichaPiletas);
+  $('respuesta-numeros').addEventListener('click', () => (fichaNumeros === 'catastro' ? abrirFichaCatastroNumeros() : abrirFichaPiletas()));
 }
 
 // ---------------------------------------------------------------------

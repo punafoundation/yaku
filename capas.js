@@ -216,6 +216,25 @@ const CAPAS = [
     }
   },
 
+  {
+    id: 'vegas_resaltadas',
+    grupo: 'vegas',
+    nombre: 'Dónde están las vegas',
+    frase: 'Las vegas que vuelven a estar verdes año tras año, bien marcadas',
+    nivel: 1,
+    imagen: { plantilla: 'datos/ee/vegas_resaltadas.png', limites: ZONA_EE },
+    opacidad: 1,
+    apagaFondo: true, // pone la imagen de fondo en gris y oscura para que las vegas resalten
+    leyenda: { colores: [['#3ddc84', 'Vega'], ['#ffd640', 'Borde de la vega']] },
+    info: {
+      que: 'Dónde están las vegas de la cuenca: los lugares que estuvieron verdes en la mitad o más de las épocas, entre 2019 y 2026.',
+      como: 'Se juntaron las 16 imágenes de vegas (8 años, lluvias y seca) hechas con Sentinel-2. Se dejaron solo las vegas que se repiten y se sacaron las manchas sueltas, que suelen ser verde de paso.',
+      leer: 'Verde con borde amarillo: una vega. El resto del mapa queda gris a propósito, para que las vegas se vean de un vistazo. Para saber cómo está cada vega este año, elegí «Cómo están este año».',
+      cuidado: 'Una vega chica o que se secó hace años puede no aparecer. La lista de vegas hay que completarla con lo que conoce la comunidad.',
+      fuente: 'Calculado por Yaku con Sentinel-2 nivel 2A (Copernicus, Agencia Espacial Europea) en Google Earth Engine.'
+    }
+  },
+
   // ------------------------------------------------------------ IMÁGENES
   {
     id: 'sentinel',
@@ -240,6 +259,7 @@ const CAPAS = [
   // ------------------------------------------------------------ HIELO
   {
     id: 'glaciares',
+    guardada: true, // reemplazada por glaciares_jujuy (inventario actualizado ING 2) el 10/12/2026
     grupo: 'hielo',
     nombre: 'Glaciares de escombros',
     frase: '50 glaciares del inventario nacional, entre los 4.500 y los 5.200 metros',
@@ -254,6 +274,24 @@ const CAPAS = [
       leer: 'Guardan agua y la van soltando de a poco, sobre todo en la época seca. En la Puna son una reserva de agua muy importante.',
       cuidado: 'Están protegidos por la Ley de Glaciares (26.639), que prohíbe actividades que los afecten, como la minería o la construcción de obras. El inventario usa imágenes de 2009 a 2013.',
       fuente: 'Inventario Nacional de Glaciares (IANIGLA-CONICET), publicado en GLIMS. Procesado en Google Earth Engine.'
+    }
+  },
+  {
+    id: 'glaciares_jujuy',
+    grupo: 'hielo',
+    nombre: 'Glaciares de Jujuy',
+    frase: 'Los 255 glaciares de la provincia, del inventario nacional actualizado',
+    nivel: 2,
+    tipo: 'poligonos',
+    datos: GLACIARES_JUJUY, // viene de datos/glaciares_jujuy.js (herramientas/procesar_glaciares_jujuy.py)
+    color: '#7fd3e6',
+    leyenda: { colores: [['#7fd3e6', 'Glaciar (tocalo para ver su ficha)']] },
+    info: {
+      que: 'Todos los glaciares de Jujuy según la actualización del Inventario Nacional de Glaciares: 255, que suman unos 9 km². Casi todos son glaciares de escombros. Están entre los 3.950 y los 5.560 metros, sobre todo en las sierras de Dr. Manuel Belgrano, Humahuaca, Rinconada y Cochinoca. 41 están en la subcuenca de Salinas Grandes.',
+      como: 'El IANIGLA los mapeó a mano con imágenes Sentinel-2 de 2020 y 2021, mirando la forma de lengua y los surcos que deja el hielo al moverse. Desde el satélite casi no se distinguen del cerro.',
+      leer: 'Son reservas de agua: guardan hielo y lo van soltando de a poco, sobre todo en la época seca. Alimentan vegas, ríos y napas aguas abajo. En el inventario anterior (imágenes de 2008 a 2013) Jujuy tenía 264 glaciares y 9,5 km²; la cuenca, 44.',
+      cuidado: 'Están protegidos por la Ley de Glaciares (26.639), que prohíbe actividades que los afecten, como la minería o la construcción de obras. La diferencia entre los dos inventarios mezcla cambios reales con mejores imágenes: no es una medida exacta de cuánto hielo se perdió.',
+      fuente: 'Inventario Nacional de Glaciares, actualización Andes Desérticos (IANIGLA-CONICET, Resolución 142/2024), servicio oficial de glaciaresargentinos.gob.ar. Departamentos: FAO GAUL.'
     }
   },
   {
@@ -316,6 +354,23 @@ const CAPAS = [
       leer: 'Mové el año en la línea de tiempo para ver cómo aparecen y crecen las piletas. Tocá "Ver los números" para saber cuántas hectáreas ocupan y cuánta agua representan.',
       cuidado: 'Las imágenes desde 2017 son de Sentinel-2, con cuadros de 10 metros: se ve cada pileta. Las de 2012 a 2016 son de Landsat, con cuadros de 30 metros, y se ven más borrosas. Las hectáreas se miden siempre con Landsat, igual para todos los años, para poder compararlas: los bordes tienen un error de algunas hectáreas. Una pileta vacía o en cosecha de sal puede no contarse ese año.',
       fuente: 'Imágenes: Sentinel-2 (Copernicus, Agencia Espacial Europea) desde 2017 y Landsat 7 y 8 (USGS/NASA) antes. Hectáreas: Landsat. Procesado por Yaku en Google Earth Engine. Datos de producción y de la salmuera: informes públicos de las empresas.'
+    }
+  },
+  {
+    id: 'catastro',
+    grupo: 'mineria',
+    nombre: 'Derechos mineros (catastro)',
+    frase: 'Cateos, solicitudes y minas registradas en la parte jujeña de la cuenca',
+    nivel: 2,
+    tipo: 'catastro',
+    datos: CATASTRO_MINERO, // viene de datos/catastro_minero.js (herramientas/procesar_catastro_minero.py)
+    leyenda: { colores: [['#dd2a2a', 'Mina concedida'], ['#f2d22e', 'Solicitud de mina'], ['#40b6d6', 'Cateo (exploración)'], ['#4caf50', 'Cantera'], ['#b0a8b9', 'Otros (servidumbre, reserva, vacante, grupo)']] },
+    info: {
+      que: 'Los permisos mineros que registra la provincia de Jujuy dentro de la cuenca: cateos (permisos para explorar), solicitudes de mina, minas concedidas, canteras y otros. Tocá uno para ver su ficha.',
+      como: 'Son los polígonos del catastro minero oficial de Jujuy, tal como los publica la Secretaría de Minería en su visor. Yaku los cruza con el borde de la cuenca y cuenta cuánta superficie cubren, sin contar dos veces los que se superponen.',
+      leer: 'Un derecho minero no es una mina funcionando: muchos son permisos para explorar o pedidos en trámite. Pero muestran dónde hay interés minero y dónde podría haber obras, pozos o caminos nuevos.',
+      cuidado: 'Solo cubre la parte jujeña de la cuenca: falta el catastro de Salta. Del titular se muestra solo el nombre de las empresas y organismos; cuando es una persona dice «Persona» y cuando es una comunidad, «Comunidad aborigen». La superficie de la ficha es la declarada en el registro.',
+      fuente: 'Catastro minero de la Secretaría de Minería de Jujuy (visor oficial, mineriajujuy.gob.ar/visor-catastro). Procesado por Yaku.'
     }
   },
   {

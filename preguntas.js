@@ -14,11 +14,11 @@
 //     nombre    lo que se lee en el botón de la opción
 //     texto     explicación corta de lo que se ve
 //     capas     las capas que se prenden (las demás se apagan). Ver capas.js
-//     lugar     (opcional) 'cuenca', 'guayatayoc' o 'salinas'
+//     lugar     (opcional) 'cuenca', 'jujuy', 'guayatayoc' o 'salinas'
 //     zoom      (opcional) qué tan cerca (8 lejos, 12 cerca)
 //     año, estacion  (opcional) año y época que se muestran
 //     comparar  (opcional) [año antes, año ahora] para abrir "Antes y ahora"
-//     ficha     (opcional) 'piletas': agrega el botón "Ver los números"
+//     ficha     (opcional) 'piletas' o 'catastro': agrega el botón "Ver los números"
 // =====================================================================
 
 const PREGUNTAS = [
@@ -31,7 +31,7 @@ const PREGUNTAS = [
     opciones: [
       {
         nombre: 'Este año',
-        texto: 'El azul es el agua que vio el satélite. Con «Línea de tiempo» cambiás el año y la época (lluvias o seca). Tocá un lugar para saber qué pasó ahí.',
+        texto: 'El azul es el agua que vio el satélite. Con «Línea de tiempo» cambiás el año y la época (lluvias o seca).',
         capas: ['sentinel', 'agua_estacion', 'cuenca'],
         lugar: 'guayatayoc',
         zoom: 9,
@@ -53,6 +53,12 @@ const PREGUNTAS = [
         zoom: 9,
         año: 2026,
         estacion: 'lluvias'
+      },
+      {
+        nombre: 'Glaciares de Jujuy',
+        texto: 'Cada punto celeste es un glaciar: 255 en toda Jujuy, casi todos de escombros (hielo tapado por roca). Guardan agua y la sueltan en la época seca. Tocá uno para ver su ficha.',
+        capas: ['sentinel', 'glaciares_jujuy', 'cuenca'],
+        lugar: 'jujuy'
       }
     ]
   },
@@ -64,7 +70,14 @@ const PREGUNTAS = [
     icono: 'vega',
     opciones: [
       {
-        nombre: 'Este año',
+        nombre: 'Dónde están',
+        texto: 'Cada mancha verde con borde amarillo es una vega. El resto del mapa queda gris para que se vean bien. Acercate con los dedos para ver cada una.',
+        capas: ['sentinel', 'vegas_resaltadas', 'cuenca'],
+        lugar: 'cuenca',
+        año: 2025
+      },
+      {
+        nombre: 'Cómo están este año',
         texto: 'Verde: vega verde. Amarillo: vega seca. Marrón: lugares que fueron vega y hoy no tienen pasto. Con «Línea de tiempo» cambiás el año para comparar.',
         capas: ['sentinel', 'vegas_3', 'cuenca'],
         lugar: 'cuenca',
@@ -88,6 +101,13 @@ const PREGUNTAS = [
     frase: 'Cambios recientes para ir a mirar',
     icono: 'nuevo',
     opciones: [
+      {
+        nombre: 'Derechos mineros',
+        texto: 'Los permisos mineros que registra Jujuy dentro de la cuenca. Rojo: minas concedidas. Amarillo: pedidos de mina. Celeste: cateos (para explorar). Verde: canteras. Tocá uno para ver su ficha.',
+        capas: ['sentinel', 'catastro', 'cuenca'],
+        lugar: 'cuenca',
+        ficha: 'catastro'
+      },
       {
         nombre: 'Piletas de litio',
         texto: 'Las piletas de Olaroz y Cauchari–Olaroz, en el borde oeste de la cuenca. Abrí «Línea de tiempo» y mové el año para ver cómo crecieron desde 2013.',

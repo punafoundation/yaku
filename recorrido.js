@@ -57,17 +57,9 @@ const RECORRIDO = [
   },
   {
     titulo: 'Los glaciares de escombros',
-    texto: () => `En las sierras que rodean la cuenca hay ${GLACIARES.features.length} glaciares de escombros: hielo cubierto de roca que guarda agua y la suelta de a poco en la época seca. Están entre los 4.500 y los 5.200 metros y los protege la Ley de Glaciares. Tocá uno para ver su ficha.`,
+    texto: () => `En las sierras que rodean la cuenca hay ${GLACIARES_JUJUY.resumen.ing2.en_cuenca} glaciares de escombros, y ${GLACIARES_JUJUY.resumen.ing2.cantidad} en toda Jujuy: hielo cubierto de roca que guarda agua y la suelta de a poco en la época seca. Los protege la Ley de Glaciares. Tocá uno para ver su ficha.`,
     lugar: 'cuenca',
-    capas: ['sentinel', 'cuenca', 'glaciares'],
-    año: 2025
-  },
-  {
-    titulo: 'Tocá cualquier lugar',
-    texto: 'Cualquier persona puede tocar un lugar del mapa y Yaku le cuenta qué pasó ahí: si se perdió agua, cómo cambió el verdor en 26 años y cuánto llovió. Probalo cuando termine el recorrido.',
-    lugar: 'guayatayoc',
-    zoom: 9,
-    capas: ['sentinel', 'agua_cambio'],
+    capas: ['sentinel', 'cuenca', 'glaciares_jujuy'],
     año: 2025
   },
   {
