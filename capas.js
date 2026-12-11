@@ -456,11 +456,18 @@ const CAPAS = [
     id: 'territorios',
     grupo: 'territorio',
     nombre: 'Territorios comunitarios',
-    frase: 'Solo si la Mesa de las 33 comunidades lo autoriza',
-    proximamente: true,
+    frase: 'Solo los que cada comunidad autorizó mostrar',
+    nivel: 2,
+    tipo: 'territorio',
+    datos: TERRITORIOS, // viene de datos/territorios.js (herramientas/procesar_territorios.py)
+    color: '#E0A82E',
+    leyenda: { colores: [['#E0A82E', 'Territorio comunitario (tocá el borde)']] },
     info: {
-      que: 'Los territorios de las comunidades.',
-      cuidado: 'Esta capa solo se mostrará si las comunidades lo deciden. Los datos son de ellas.'
+      que: 'Los territorios de las comunidades que decidieron mostrarlos. Por ahora: Santuario de Tres Pozos (departamento Cochinoca).',
+      como: 'El borde se copió del mapa de la comunidad (mapa rectificado según los límites entre provincias, entre departamentos y el río de las Burras). Ese mapa se ubicó con las líneas de su grilla y con los derechos mineros que tiene dibujados. La superficie que da Yaku difiere menos del 1 % de la del mapa.',
+      leer: 'Prendé también los derechos mineros para ver cuánto del territorio está pedido o concedido.',
+      cuidado: 'Es una copia de un mapa, no una mensura: el borde puede correrse unos 20 a 50 metros. Los territorios son de las comunidades: solo se muestran con su autorización.',
+      fuente: 'Mapa del territorio de la comunidad Santuario de Tres Pozos. Publicado con autorización (diciembre de 2026).'
     }
   },
 

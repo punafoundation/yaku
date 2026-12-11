@@ -14,11 +14,11 @@
 //     nombre    lo que se lee en el botón de la opción
 //     texto     explicación corta de lo que se ve
 //     capas     las capas que se prenden (las demás se apagan). Ver capas.js
-//     lugar     (opcional) 'cuenca', 'jujuy', 'guayatayoc' o 'salinas'
+//     lugar     (opcional) 'cuenca', 'jujuy', 'tres_pozos', 'guayatayoc' o 'salinas'
 //     zoom      (opcional) qué tan cerca (8 lejos, 12 cerca)
 //     año, estacion  (opcional) año y época que se muestran
 //     comparar  (opcional) [año antes, año ahora] para abrir "Antes y ahora"
-//     ficha     (opcional) 'piletas' o 'catastro': agrega el botón "Ver los números"
+//     ficha     (opcional) 'piletas', 'catastro' o 'territorio': agrega el botón "Ver los números"
 // =====================================================================
 
 const PREGUNTAS = [
@@ -107,6 +107,13 @@ const PREGUNTAS = [
         capas: ['sentinel', 'catastro', 'cuenca'],
         lugar: 'cuenca',
         ficha: 'catastro'
+      },
+      {
+        nombre: 'Territorio comunitario',
+        texto: 'El territorio de Santuario de Tres Pozos (línea dorada) y los derechos mineros que caen adentro. Tocá «Ver los números» para saber cuánto está pedido o concedido.',
+        capas: ['sentinel', 'catastro', 'territorios', 'cuenca'],
+        lugar: 'tres_pozos',
+        ficha: 'territorio'
       },
       {
         nombre: 'Piletas de litio',

@@ -188,7 +188,7 @@ function sincronizar(mapa, año) {
     const existe = !!mapa.getLayer(capa.id);
 
     if (!prendida) {
-      for (const id of [capa.id + '-centro', capa.id + '-borde', capa.id]) if (mapa.getLayer(id)) mapa.removeLayer(id);
+      for (const id of [capa.id + '-centro', capa.id + '-borde', capa.id, capa.id + '-fondo', capa.id + '-relleno']) if (mapa.getLayer(id)) mapa.removeLayer(id);
       for (const id of [capa.id + '-centro', capa.id]) if (mapa.getSource(id)) mapa.removeSource(id);
       delete mapa.urls[capa.id];
       continue;
@@ -213,11 +213,11 @@ function sincronizar(mapa, año) {
       continue;
     }
 
-    if (['puntos', 'linea', 'poligonos', 'piletas', 'catastro'].includes(capa.tipo)) {
-      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas, catastro: agregarCatastro }[capa.tipo];
+    if (['puntos', 'linea', 'poligonos', 'piletas', 'catastro', 'territorio'].includes(capa.tipo)) {
+      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas, catastro: agregarCatastro, territorio: agregarTerritorio }[capa.tipo];
       if (!existe) agregar(mapa, capa);
       // los puntos, líneas y polígonos siempre arriba de las imágenes
-      for (const id of [capa.id, capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
+      for (const id of [capa.id + '-relleno', capa.id + '-fondo', capa.id, capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
       continue;
     }
 
@@ -336,6 +336,48 @@ function abrirFichaCatastroNumeros() {
     seccion('En trámite', `${r.en_tramite} de los ${r.cantidad} todavía están en trámite.`),
     seccion('Para tener en cuenta', 'Un derecho minero no es una mina funcionando: la mayoría son permisos para explorar o pedidos. Falta la parte salteña de la cuenca.', 'cuidado'),
     seccion('De dónde salen los datos', `Catastro minero de la Secretaría de Minería de Jujuy, revisado el ${r.revision.split('-').reverse().join('/')}. Procesado por Yaku.`, 'fuente')
+  ]);
+}
+
+// Territorios comunitarios: relleno suave y borde dorado grueso; se toca el borde o el punto del centro
+const limitesDe = (fc) => {
+  const xy = fc.features.flatMap((f) => f.geometry.coordinates[0]);
+  const xs = xy.map((c) => c[0]), ys = xy.map((c) => c[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
+function agregarTerritorio(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  const centros = capa.datos.features.map((f) => {
+    const [o, s, e, n] = limitesDe({ features: [f] });
+    return { type: 'Feature', properties: f.properties, geometry: { type: 'Point', coordinates: [(o + e) / 2, (s + n) / 2] } };
+  });
+  mapa.addSource(capa.id + '-centro', { type: 'geojson', data: { type: 'FeatureCollection', features: centros } });
+  mapa.addLayer({ id: capa.id + '-relleno', type: 'fill', source: capa.id, paint: { 'fill-color': capa.color, 'fill-opacity': 0.12 } });
+  mapa.addLayer({ id: capa.id + '-fondo', type: 'line', source: capa.id, paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.9 } });
+  mapa.addLayer({ id: capa.id, type: 'line', source: capa.id, paint: { 'line-color': capa.color, 'line-width': 3.5 } });
+  mapa.addLayer({
+    id: capa.id + '-centro', type: 'circle', source: capa.id + '-centro',
+    paint: { 'circle-radius': 8, 'circle-color': capa.color, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 }
+  });
+  for (const id of [capa.id, capa.id + '-fondo', capa.id + '-centro']) {
+    mapa.on('click', id, (e) => abrirFichaTerritorio(e.features[0].properties));
+    mapa.on('mouseenter', id, () => (mapa.getCanvas().style.cursor = 'pointer'));
+    mapa.on('mouseleave', id, () => (mapa.getCanvas().style.cursor = ''));
+  }
+}
+
+function abrirFichaTerritorio(p) {
+  const tipos = typeof p.por_tipo === 'string' ? JSON.parse(p.por_tipo) : p.por_tipo;
+  const nombres = { MC: 'minas concedidas', MT: 'pedidos de mina', C: 'cateos', GM: 'grupos mineros', CAN: 'canteras', S: 'servidumbres' };
+  const lista = Object.entries(tipos).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} ${nombres[t] || 'otros'}`).join(', ');
+  abrirFicha(p.nombre, [
+    seccionDatos('El territorio', [
+      ['Comunidad', p.comunidad], ['Superficie', `${Number(p.ha_mapa).toLocaleString('es-AR')} ha (según el mapa de la comunidad)`], ['Límites', p.detalle]
+    ]),
+    seccion('Derechos mineros adentro', `${p.derechos} derechos mineros tocan este territorio: ${lista}. Entre todos cubren el ${p.porcentaje} % del territorio.`, 'cuidado'),
+    seccion('Para tener en cuenta', 'Un derecho minero no es una mina funcionando: es un permiso o un pedido que la provincia registró. El borde del territorio se copió del mapa de la comunidad y puede correrse unos 20 a 50 metros.'),
+    seccion('De dónde salen los datos', `Territorio: mapa de la comunidad, publicado con su autorización. Derechos mineros: catastro minero de la Secretaría de Minería de Jujuy, revisado el ${p.revision_catastro.split('-').reverse().join('/')}.`, 'fuente')
   ]);
 }
 
@@ -1754,6 +1796,7 @@ function marcarPregunta(id) {
 
 function volarA(lugar, zoom) {
   const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (lugar === 'tres_pozos') return mapaA.fitBounds(limitesDe(TERRITORIOS), { padding: 40, duration: suave ? 1600 : 0 });
   const centro = Array.isArray(lugar) ? lugar : lugar && lugar !== 'cuenca' && HALLAZGOS.lugares[lugar];
   if (centro) mapaA.flyTo({ center: centro, zoom: zoom || 10, duration: suave ? 1600 : 0, essential: true });
   else mapaA.fitBounds(lugar === 'jujuy' ? JUJUY : ZONA, { padding: 20, duration: suave ? 1600 : 0 });
@@ -1793,7 +1836,7 @@ function elegirPregunta(id, numeroOpcion = 0) {
     b.addEventListener('click', () => elegirPregunta(id, i));
     opciones.append(b);
   });
-  $('respuesta-numeros').hidden = !['piletas', 'catastro'].includes(opcion.ficha);
+  $('respuesta-numeros').hidden = !['piletas', 'catastro', 'territorio'].includes(opcion.ficha);
   fichaNumeros = opcion.ficha;
   $('respuesta').hidden = false;
   plegar($('respuesta'), $('respuesta-plegar'), 'plegada', false);
@@ -1835,7 +1878,7 @@ function armarPreguntas() {
   $('respuesta-plegar').addEventListener('click', plegarRespuesta);
   $('respuesta-titulo').addEventListener('click', plegarRespuesta);
   $('respuesta-tiempo').addEventListener('click', () => verTiempo(true));
-  $('respuesta-numeros').addEventListener('click', () => (fichaNumeros === 'catastro' ? abrirFichaCatastroNumeros() : abrirFichaPiletas()));
+  $('respuesta-numeros').addEventListener('click', () => ({ catastro: abrirFichaCatastroNumeros, territorio: () => abrirFichaTerritorio(TERRITORIOS.features[0].properties) }[fichaNumeros] || abrirFichaPiletas)());
 }
 
 // ---------------------------------------------------------------------
