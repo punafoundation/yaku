@@ -16,11 +16,9 @@
 //   opacidad    de 0 (invisible) a 1 (tapa todo)
 //   leyenda     colores con palabras, o una imagen de leyenda
 //   info        textos de "¿Qué muestra?" (explicaciones del Atlas de Óptica Ambiental)
-//   lectura     (opcional) cómo traducir su color a un número para "¿Qué pasó en este lugar?":
-//               'agua_frecuencia', 'agua_cambio' o 'ndvi'
 //   imagen      (opcional) en vez de teselas, una imagen por año y época, calculada en Earth Engine:
 //               { plantilla: 'datos/ee/..._{año}_{estacion}.png', limites: [oeste, sur, este, norte] }
-//   guardada  (opcional) true: no aparece en «Todas las capas», pero sus datos se siguen usando al tocar el mapa
+//   guardada    (opcional) true: no aparece en «Todas las capas», pero la usan las preguntas o el recorrido
 //   firmas      (opcional) bandas que usa la imagen: agrega a la ficha el gráfico de firmas espectrales
 //   estaciones  (opcional) true si la capa tiene época de lluvias y seca
 //   proximamente  true si todavía no tiene datos
@@ -51,32 +49,12 @@ const DESDE_2001 = Array.from({ length: 26 }, (_, i) => 2001 + i);
 const CAPAS = [
   // ------------------------------------------------------------ AGUA
   {
-    id: 'agua_40',
-    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
-    grupo: 'agua',
-    nombre: 'Agua en 40 años',
-    frase: 'Dónde hubo agua siempre y dónde solo a veces (1984–2021)',
-    nivel: 1,
-    url: 'https://storage.googleapis.com/global-surface-water/tiles2021/occurrence/{z}/{x}/{y}.png',
-    lectura: 'agua_frecuencia',
-    opacidad: 0.9,
-    leyenda: { degradado: ['#e8001a', '#7a00a0', '#0000ff'], desde: 'Pocas veces', hasta: 'Siempre' },
-    info: {
-      que: 'Cuántas veces hubo agua en cada lugar entre 1984 y 2021, mirando todas las imágenes de los satélites Landsat de esos años.',
-      como: 'El agua se traga la luz infrarroja, una luz que el ojo no ve. En esas imágenes el agua aparece negra, y así la computadora la reconoce sin confundirla con el suelo.',
-      leer: 'Azul: casi siempre hay agua. Violeta: hay agua parte del tiempo. Rojo: hubo agua pocas veces, por ejemplo después de lluvias fuertes.',
-      cuidado: 'La costra de sal húmeda puede confundirse con agua poco profunda. Los datos llegan hasta 2021. Cada cuadrito mide 30 por 30 metros.',
-      fuente: 'Global Surface Water, Centro Común de Investigación de la Comisión Europea (JRC) y Google. Pekel y otros, 2016, revista Nature.'
-    }
-  },
-  {
     id: 'agua_cambio',
     grupo: 'agua',
     nombre: 'Cambio del agua',
     frase: 'Dónde hay más agua y dónde hay menos que antes',
     nivel: 1,
     url: 'https://storage.googleapis.com/global-surface-water/tiles2021/change/{z}/{x}/{y}.png',
-    lectura: 'agua_cambio',
     opacidad: 0.9,
     leyenda: { colores: [['#d40000', 'Ahora hay menos agua'], ['#1a1a1a', 'Sin cambio'], ['#00d000', 'Ahora hay más agua']] },
     info: {
@@ -97,7 +75,6 @@ const CAPAS = [
     años: AÑOS_EE,
     estaciones: true,
     opacidad: 0.95,
-    lectura: 'agua_s2',
     leyenda: { colores: [['#1f6fb2', 'Agua en esa época']] },
     info: {
       que: 'Dónde hubo agua en la época de lluvias (enero a marzo) y en la seca (junio a septiembre) de cada año, desde 2019 hasta 2026.',
@@ -133,46 +110,6 @@ const CAPAS = [
       fuente: 'Sentinel-2 nivel 2A (Copernicus, Agencia Espacial Europea), procesado por Yaku en Google Earth Engine.'
     }
   },
-  {
-    id: 'humedad',
-    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
-    grupo: 'agua',
-    nombre: 'Humedad y agua',
-    frase: 'Qué tan húmedo está el suelo, de seco a agua, 2019–2026',
-    nivel: 1,
-    imagen: { plantilla: 'datos/ee/humedad_{año}_{estacion}.png', limites: ZONA_EE },
-    años: AÑOS_EE,
-    estaciones: true,
-    opacidad: 0.8,
-    leyenda: { degradado: ['#8c510a', '#d8b365', '#f5f5f5', '#67a9cf', '#2166ac'], desde: 'Suelo seco', hasta: 'Húmedo y agua' },
-    info: {
-      que: 'El índice de agua MNDWI en escala continua: de marrón (suelo seco) a azul (suelo húmedo y agua). Muestra los bordes húmedos de la salina, los cauces y las vegas con el suelo mojado, no solo el agua.',
-      como: 'Compara la luz verde, que el agua refleja un poco, con la infrarroja de onda corta, que el agua y el suelo mojado absorben. Cuanto más húmedo, más azul.',
-      leer: 'Compará la misma época en distintos años: si una zona que solía estar azul se pone marrón, se está secando.',
-      cuidado: 'La sal y algunos suelos claros pueden verse blancos o celestes sin tener agua. Cada cuadrito mide unos 165 metros en esta versión.',
-      fuente: 'Calculado en Google Earth Engine con Sentinel-2 nivel 2A (Copernicus, Agencia Espacial Europea).'
-    }
-  },
-  {
-    id: 'lluvia',
-    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
-    grupo: 'agua',
-    nombre: 'Lluvia del año',
-    frase: 'Dónde llovió más o menos que lo normal, año por año (1984–2026)',
-    nivel: 1,
-    tipo: 'grilla_lluvia',
-    años: Array.from({ length: 43 }, (_, i) => 1984 + i),
-    opacidad: 0.6,
-    leyenda: { colores: [['#8c510a', 'Mucho más seco (30 % menos o más)'], ['#d8b365', 'Más seco'], ['#f0eee8', 'Normal'], ['#67a9cf', 'Más lluvioso'], ['#2166ac', 'Mucho más lluvioso (30 % más o más)']] },
-    info: {
-      que: 'Cuánto llovió en cada año, comparado con lo normal en ese mismo lugar. El año va de julio a junio: "2024" es de julio de 2023 a junio de 2024, e incluye las lluvias de ese verano.',
-      como: 'Los satélites miden el frío de las nubes en el infrarrojo térmico: las nubes de tormenta, más altas y frías, son las que más llueven. Esa estimación se corrige con las mediciones de las estaciones meteorológicas.',
-      leer: 'Marrón: llovió menos que lo normal. Azul: llovió más. Compará con "Verdor del pasto" o "Agua por estación" del mismo año: si el pasto o el agua bajan en un año normal o lluvioso, algo más puede estar pasando.',
-      cuidado: 'Cada cuadro mide unos 25 km y es el promedio de los datos de 5 km que caen adentro: muestra la tendencia de la zona, no lo que pasó en cada vega. En la Puna hay pocas estaciones, así que los valores son aproximados. Lo normal se calcula con el promedio de 1984 a 2026.',
-      fuente: 'CHIRPS (Climate Hazards Center, Universidad de California Santa Bárbara). Procesado por Yaku en Google Earth Engine.'
-    }
-  },
-
   // ------------------------------------------------------------ VEGAS
   {
     id: 'verdor',
@@ -182,7 +119,6 @@ const CAPAS = [
     nivel: 1,
     url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_L3_NDVI_16Day/default/{fecha}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png',
     maxzoom: 9,
-    lectura: 'ndvi',
     años: DESDE_2001,
     fechas: { lluvias: '{año}-03-06', seca: '{año}-08-13' },
     opacidad: 0.75,
@@ -205,7 +141,6 @@ const CAPAS = [
     años: AÑOS_EE,
     estaciones: true,
     opacidad: 0.95,
-    lectura: 'vega_s2',
     leyenda: { colores: [['#2e8b57', 'Vega verde'], ['#d9a441', 'Vega seca'], ['#b4602a', 'Sin pasto']] },
     info: {
       que: 'Los lugares que fueron vega en algún año desde 2019, pintados según cómo estaban en cada época: vega verde, vega seca o sin pasto.',
@@ -240,42 +175,23 @@ const CAPAS = [
     id: 'sentinel',
     grupo: 'imagen',
     nombre: 'Imagen del satélite por año',
-    frase: 'Como una foto desde el cielo, sin nubes (2016–2025)',
+    frase: 'Como una foto desde el cielo, sin nubes (2010–2026)',
     nivel: 0,
-    url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-{año}_3857/default/g/{z}/{y}/{x}.jpg',
-    urlPorAño: { 2016: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg' },
-    años: [2016, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025],
+    // Una imagen por año y por zona: toda la cuenca y tres lugares con más detalle (herramientas/procesar_satelite_anual.py)
+    zonas: SATELITE_ANUAL.zonas.map((z) => ({ plantilla: `datos/sat/${z.nombre}_{año}.webp`, limites: z.limites })),
+    años: SATELITE_ANUAL.años,
     opacidad: 1,
     leyenda: { texto: 'Colores reales: lo que vería el ojo desde el cielo.' },
     info: {
-      que: 'Una imagen de toda la zona para cada año, armada con muchas pasadas del satélite Sentinel-2 de las que se sacaron las nubes.',
+      que: 'Una imagen de toda la cuenca para cada año desde 2010, armada con muchas pasadas del satélite en la época seca (abril a noviembre), sin nubes. Todas se hicieron con el mismo proceso y los mismos colores: si algo cambia de color entre dos años, es el terreno y no la imagen.',
       como: 'El satélite no saca fotos: mide cuánta luz rebota en cada color. Esta imagen usa solo el rojo, el verde y el azul, los colores que ve el ojo (color real).',
-      leer: 'Blanco: sal. Azul oscuro o negro: agua. Verde: vegetación. Líneas rectas y manchas nuevas: caminos, piletas o perforaciones. Compará años con "Antes y ahora".',
-      cuidado: 'Cada imagen mezcla fechas de todo el año, así que no muestra una estación en particular. Cada cuadrito mide 10 por 10 metros.',
-      fuente: 'Sentinel-2 cloudless, de EOX IT Services, con datos Copernicus Sentinel modificados (Agencia Espacial Europea). Uso no comercial.'
+      leer: 'Blanco: sal. Azul oscuro o negro: agua. Verde: vegetación. Líneas rectas y manchas nuevas: caminos, piletas o perforaciones. Compará años con «Antes y ahora».',
+      cuidado: 'De 2010 a 2015 la imagen es de Landsat, con cuadros de 30 metros; desde 2016, de Sentinel-2, con cuadros de 10 metros. Al pasar de un satélite a otro (de 2015 a 2016) los colores se corren un poco: los cerros salen más oscuros en los años de Landsat. En 2010 y 2011 la sal sale blanca pareja, porque ese satélite no distingue más detalle en algo tan brillante. En 2012 solo funcionaba Landsat 7, que saca fotos con rayas: pueden quedar marcas. Más nítido en las piletas de Olaroz y Cauchari, en Santuario de Tres Pozos y las salineras, y en la orilla de Guayatayoc; en el resto de la cuenca cada cuadro mide unos 50 metros.',
+      fuente: 'Landsat 5, 7 y 8 (USGS/NASA) y Sentinel-2 (Copernicus, Agencia Espacial Europea), reflectancia de superficie. Procesado por Yaku en Google Earth Engine.'
     }
   },
 
   // ------------------------------------------------------------ HIELO
-  {
-    id: 'glaciares',
-    guardada: true, // reemplazada por glaciares_jujuy (inventario actualizado ING 2) el 10/12/2026
-    grupo: 'hielo',
-    nombre: 'Glaciares de escombros',
-    frase: '50 glaciares del inventario nacional, entre los 4.500 y los 5.200 metros',
-    nivel: 2,
-    tipo: 'poligonos',
-    datos: GLACIARES, // viene de datos/glaciares.js
-    color: '#7fd3e6',
-    leyenda: { colores: [['#7fd3e6', 'Glaciar de escombros (tocalo para ver su ficha)']] },
-    info: {
-      que: 'Los glaciares registrados dentro de la cuenca. Son 50 y todos son glaciares de escombros: suman 1,7 km² y están entre los 4.500 y los 5.200 metros, repartidos en las sierras que rodean la cuenca.',
-      como: 'Un glaciar de escombros es hielo cubierto por roca y sedimentos. Desde el satélite casi no se distingue del cerro: el IANIGLA los mapeó a mano con imágenes de alta resolución, mirando la forma de lengua y los surcos que deja el hielo al moverse.',
-      leer: 'Guardan agua y la van soltando de a poco, sobre todo en la época seca. En la Puna son una reserva de agua muy importante.',
-      cuidado: 'Están protegidos por la Ley de Glaciares (26.639), que prohíbe actividades que los afecten, como la minería o la construcción de obras. El inventario usa imágenes de 2009 a 2013.',
-      fuente: 'Inventario Nacional de Glaciares (IANIGLA-CONICET), publicado en GLIMS. Procesado en Google Earth Engine.'
-    }
-  },
   {
     id: 'glaciares_jujuy',
     grupo: 'hielo',
@@ -322,7 +238,7 @@ const CAPAS = [
     proximamente: true,
     info: {
       que: 'Los proyectos mineros y los pedimentos de exploración registrados en la cuenca.',
-      cuidado: 'Yaku solo va a mostrar ubicaciones que vengan de fuentes oficiales. Hoy no hay datos descargables: el sistema nacional (SIACAM) solo ofrece un visor. Se pueden pedir con la Ley de Acceso a la Información Pública (27.275) a la Secretaría de Minería de la Nación y a los juzgados de minas de Jujuy y Salta.',
+      cuidado: 'Yaku solo va a mostrar ubicaciones que vengan de fuentes oficiales. Hoy no hay datos descargables: el sistema nacional (SIACAM) solo ofrece un visor. Las comunidades pueden pedirlas con la Ley de Acceso a la Información Pública (27.275) a la Secretaría de Minería de la Nación y a los juzgados de minas de Jujuy y Salta.',
       fuente: 'Pendiente: SIACAM (Secretaría de Minería de la Nación) y catastros mineros de Jujuy y Salta.'
     }
   },
@@ -334,7 +250,7 @@ const CAPAS = [
     proximamente: true,
     info: {
       que: 'Sitios con residuos o contaminación de actividades mineras pasadas.',
-      cuidado: 'No hay un inventario público descargable. Se puede pedir con la Ley 27.275 al SEGEMAR y a la Secretaría de Minería. Las comunidades también pueden registrarlos como puntos de monitoreo.',
+      cuidado: 'No hay un inventario público descargable. Las comunidades pueden pedirlo con la Ley 27.275 al SEGEMAR y a la Secretaría de Minería. Las comunidades también pueden registrarlos como puntos de monitoreo.',
       fuente: 'Pendiente: inventarios de SEGEMAR y de la Secretaría de Minería.'
     }
   },
@@ -384,9 +300,9 @@ const CAPAS = [
     leyenda: { colores: [['#ffffff', 'Borde de cada pileta (tocala para ver sus números)']] },
     info: {
       que: 'Cada pileta de evaporación de Olaroz y Cauchari–Olaroz, separada de las demás. Al tocar una, Yaku cuenta su tamaño, el agua que se evapora por año y cuánto litio tendría.',
-      como: 'En la imagen de Sentinel-2 de 2026 (cuadros de 10 metros) la salmuera se traga el infrarrojo de onda corta y los bordos de tierra no. Así se ve dónde termina una pileta y empieza la otra.',
+      como: 'En la imagen de Sentinel-2 de 2026 (cuadros de 10 metros) la salmuera se traga el infrarrojo de onda corta y los muros de tierra que separan las piletas no. Así se ve dónde termina una pileta y empieza la otra.',
       leer: 'El tamaño está medido. El agua evaporada se calcula con el tamaño y la evaporación que usa la empresa. La salmuera y el litio son estimados, con una profundidad supuesta.',
-      cuidado: 'Una pileta vacía o en cosecha de sal puede faltar o salir más chica. Dos piletas con un bordo muy fino pueden salir juntas. El satélite no ve la profundidad ni cuánto litio hay adentro.',
+      cuidado: 'Una pileta vacía o en cosecha de sal puede faltar o salir más chica. Dos piletas separadas por un muro de tierra muy fino pueden salir juntas. El borde tiene un margen de unos 10 metros (medio cuadro del satélite). El satélite no ve la profundidad ni cuánto litio hay adentro.',
       fuente: 'Sentinel-2 (Copernicus, Agencia Espacial Europea), procesado por Yaku en Google Earth Engine. Evaporación y litio en la salmuera: informes técnicos públicos de las empresas.'
     }
   },
@@ -414,26 +330,6 @@ const CAPAS = [
       fuente: 'Sentinel-2 (Copernicus, Agencia Espacial Europea) y Landsat 7 y 8 (USGS/NASA), procesado por Yaku en Google Earth Engine.'
     }
   },
-  {
-    id: 'cambios_seca',
-    guardada: true, // no se muestra en «Todas las capas» (27/11/2026); Yaku la sigue usando por dentro
-    grupo: 'mineria',
-    nombre: 'Cambios para revisar',
-    frase: 'Agua que aparece o desaparece en la época seca (2019–2021 contra 2024–2026)',
-    nivel: 1,
-    imagen: { plantilla: 'datos/ee/cambios_seca.png', limites: ZONA_EE },
-    opacidad: 1,
-    lectura: 'cambio_seca',
-    leyenda: { colores: [['#e66101', 'Agua nueva en la época seca: revisar'], ['#7b3294', 'Agua de la época seca que ya no está']] },
-    info: {
-      que: 'Compara la época seca (junio a septiembre) de 2019–2021 con la de 2024–2026. Naranja: lugares donde ahora hay agua en la seca y antes no había. Violeta: lugares donde había agua en la seca y ahora no.',
-      como: 'En la época seca de la Puna casi toda el agua natural desaparece. Por eso, el agua que aparece en la seca donde antes no había merece una mirada: puede ser una pileta, un pozo, un canal o una obra. Se usa el mismo método que "Agua por estación".',
-      leer: 'Acercate a las manchas naranjas y compará con "Imagen del satélite por año" en "Antes y ahora". Formas rectas o rectangulares suelen ser obras humanas.',
-      cuidado: 'No todo cambio es una obra: también puede ser un año más lluvioso, un ojo de agua que se movió o un error del satélite. Es una lista de lugares para ir a ver, no una prueba.',
-      fuente: 'Calculado por Yaku en Google Earth Engine con Sentinel-2 nivel 2A (Copernicus, Agencia Espacial Europea).'
-    }
-  },
-
   // ------------------------------------------------------------ TERRITORIO
   {
     id: 'cuenca',

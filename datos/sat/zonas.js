@@ -1,0 +1,3 @@
+// Generado por herramientas/procesar_satelite_anual.py. No editar a mano.
+// Imagen del satélite de cada año: zonas y sus límites (oeste, sur, este, norte).
+const SATELITE_ANUAL = {"años": [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], "zonas": [{"nombre": "cuenca_norte", "limites": [-66.796875, -23.4, -65.214844, -22.105999]}, {"nombre": "cuenca_sur", "limites": [-66.796875, -24.686952, -65.214844, -23.4]}, {"nombre": "piletas", "limites": [-66.83, -23.72, -66.66, -23.49]}, {"nombre": "tres_pozos", "limites": [-66.05, -23.72, -65.78, -23.43]}, {"nombre": "guayatayoc", "limites": [-66.05, -23.45, -65.75, -23.1]}]};

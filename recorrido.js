@@ -41,11 +41,11 @@ const RECORRIDO = [
   },
   {
     titulo: 'Antes y ahora',
-    texto: 'Deslizá la barra blanca para comparar 2016 con 2025. Así se ven caminos, piletas o perforaciones nuevas. Las comunidades saben leer estos cambios mejor que nadie: el satélite ayuda a mostrarlos y a dejarlos registrados.',
+    texto: 'Deslizá la barra blanca para comparar 2010, antes de que llegaran las mineras, con 2026. Así se ven caminos, piletas o perforaciones nuevas. Las comunidades saben leer estos cambios mejor que nadie: el satélite ayuda a mostrarlos y a dejarlos registrados.',
     lugar: 'salinas',
     zoom: 11,
     capas: ['sentinel'],
-    comparar: [2016, 2025]
+    comparar: [2010, 2026]
   },
   {
     titulo: 'Las vegas y la lluvia',

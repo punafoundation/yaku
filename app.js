@@ -16,8 +16,8 @@ const estado = {
   estacion: 'lluvias',
   fondo: 'satelite',
   comparando: false,
-  añoA: 2016,
-  añoB: 2025,
+  añoA: 2010,
+  añoB: 2026,
   posicion: 0.5, // dónde está la línea de "Antes y ahora" (0 a 1)
   leyendaAbierta: window.innerWidth >= 900,
   pregunta: null // la pregunta elegida (ver preguntas.js)
@@ -159,8 +159,6 @@ function crearMapa(contenedor) {
   }
   mapa.urls = {}; // qué dirección tiene cada capa ahora
   mapa.on('click', 'puntos', (e) => abrirFichaPunto(e.features[0].properties));
-  // "¿Qué pasó en este lugar?" (tocar cualquier punto del mapa) se sacó el 6/12/2026:
-  // daba lecturas poco precisas. El código de contarLugar() queda abajo, sin uso.
   mapa.on('mouseenter', 'puntos', () => (mapa.getCanvas().style.cursor = 'pointer'));
   mapa.on('mouseleave', 'puntos', () => (mapa.getCanvas().style.cursor = ''));
   return mapa;
@@ -187,29 +185,12 @@ function sincronizar(mapa, año) {
     const prendida = estado.prendidas.has(capa.id);
     const existe = !!mapa.getLayer(capa.id);
 
+    if (capa.zonas) { sincronizarZonas(mapa, capa, año, prendida); continue; }
+
     if (!prendida) {
       for (const id of [capa.id + '-centro', capa.id + '-borde', capa.id, capa.id + '-fondo', capa.id + '-relleno']) if (mapa.getLayer(id)) mapa.removeLayer(id);
       for (const id of [capa.id + '-centro', capa.id]) if (mapa.getSource(id)) mapa.removeSource(id);
       delete mapa.urls[capa.id];
-      continue;
-    }
-
-    if (capa.tipo === 'grilla_lluvia') {
-      const a = añoCercano(capa.años, año);
-      if (!existe) {
-        mapa.addSource(capa.id, { type: 'geojson', data: grillaLluvia(a) });
-        mapa.addLayer({
-          id: capa.id, type: 'fill', source: capa.id,
-          paint: {
-            'fill-opacity': capa.opacidad,
-            'fill-color': ['step', ['get', 'dif'], '#8c510a', -30, '#d8b365', -10, '#f0eee8', 10, '#67a9cf', 30, '#2166ac']
-          }
-        }, 'nombres');
-      } else if (mapa.urls[capa.id] !== a) {
-        mapa.getSource(capa.id).setData(grillaLluvia(a));
-      }
-      mapa.urls[capa.id] = a;
-      mapa.moveLayer(capa.id, 'nombres');
       continue;
     }
 
@@ -239,31 +220,40 @@ function sincronizar(mapa, año) {
   apagarFondo(mapa);
 }
 
+// Imagen del satélite de cada año: varias imágenes por año (toda la cuenca y lugares con más detalle).
+// La primera se llama como la capa; las otras, capa-z1, capa-z2… Las de detalle quedan arriba.
+function sincronizarZonas(mapa, capa, año, prendida) {
+  const a = añoCercano(capa.años, año);
+  capa.zonas.forEach((z, k) => {
+    const id = k === 0 ? capa.id : `${capa.id}-z${k}`;
+    if (!prendida) {
+      if (mapa.getLayer(id)) mapa.removeLayer(id);
+      if (mapa.getSource(id)) mapa.removeSource(id);
+      return;
+    }
+    const url = z.plantilla.replace('{año}', a);
+    const coordinates = esquinas(z.limites);
+    if (!mapa.getSource(id)) {
+      mapa.addSource(id, { type: 'image', url, coordinates });
+      mapa.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': capa.opacidad, 'raster-fade-duration': 0 } }, 'nombres');
+    } else if (mapa.urls[id] !== url) {
+      mapa.getSource(id).updateImage({ url, coordinates });
+    }
+    mapa.urls[id] = url;
+    mapa.moveLayer(id, 'nombres');
+  });
+  if (!prendida) delete mapa.urls[capa.id];
+}
+
 // Fondo gris y oscuro cuando una capa lo pide (por ejemplo, «Dónde están las vegas»)
 function apagarFondo(mapa) {
   const apagar = [...estado.prendidas].some((id) => { const c = capaPorId(id); return c && c.apagaFondo; });
-  for (const id of ['sentinel', 'fondo-satelite']) {
+  const zonas = (capaPorId('sentinel').zonas || []).map((_, k) => (k === 0 ? 'sentinel' : `sentinel-z${k}`));
+  for (const id of [...new Set(['sentinel', ...zonas]), 'fondo-satelite']) {
     if (!mapa.getLayer(id)) continue;
     mapa.setPaintProperty(id, 'raster-saturation', apagar ? -1 : 0);
     mapa.setPaintProperty(id, 'raster-brightness-max', apagar ? 0.45 : 1);
   }
-}
-
-// Lluvia: un cuadro por punto de la grilla, con la diferencia (%) contra lo normal en ese lugar
-function grillaLluvia(año) {
-  const k = LLUVIA.años.indexOf(año);
-  const medio = 0.125;
-  const features = LLUVIA.mm.map((serie, i) => {
-    const lon = LLUVIA.lons[i % LLUVIA.lons.length];
-    const lat = LLUVIA.lats[Math.floor(i / LLUVIA.lons.length)];
-    const normal = promedio(serie);
-    return {
-      type: 'Feature',
-      properties: { dif: Math.round(((serie[k] - normal) / normal) * 100), mm: serie[k] },
-      geometry: { type: 'Polygon', coordinates: [[[lon - medio, lat - medio], [lon + medio, lat - medio], [lon + medio, lat + medio], [lon - medio, lat + medio], [lon - medio, lat - medio]]] }
-    };
-  });
-  return { type: 'FeatureCollection', features };
 }
 
 // Polígonos chicos (glaciares): relleno, borde y un círculo en el centro para verlos de lejos
@@ -911,25 +901,182 @@ function graficoPiletas() {
   return caja;
 }
 
-// Ficha de UNA pileta (se abre al tocarla). Tamaño medido; agua evaporada calculada; salmuera y litio estimados.
+// Litio, vegas y lluvia año por año (Olaroz y Cauchari): cuatro franjas con los mismos años, una abajo de otra.
+// No se mezclan escalas en un mismo dibujo: cada franja tiene la suya. Muestra los datos, no causas.
+function serieLitio() {
+  const L = LITIO_VEGAS, S = PILETAS_SERIE, C = PROYECTOS_LITIO.cauchari;
+  return L.años.map((a, i) => {
+    const k = S.años.indexOf(a);
+    const parcial = C.produccionParcial && C.produccionParcial.año === a;
+    return {
+      año: a,
+      lluvia: L.lluvia[i],
+      cerca: L.cerca[i],
+      lejos: L.lejos[i],
+      piletas: k >= 0 ? S.olaroz[k] + S.cauchari[k] : (a < S.años[0] ? 0 : null),
+      produccion: C.produccion[a] != null ? C.produccion[a] : (parcial ? C.produccionParcial.toneladas : (a < 2023 ? 0 : null)),
+      parcial
+    };
+  });
+}
+
+function graficoLitioVegas() {
+  const filas = serieLitio();
+  const caja = el('figure', 'grafico');
+  const W = 340, izq = 40, der = 8, alto = 64, sep = 22;
+  const franjas = [
+    { titulo: 'Lluvia del año (mm)', clave: 'lluvia', tipo: 'barra', color: 'var(--agua)' },
+    { titulo: 'Verdor de las vegas en lluvias (NDVI)', clave: ['cerca', 'lejos'], tipo: 'linea' },
+    { titulo: 'Hectáreas de piletas', clave: 'piletas', tipo: 'barra', color: 'var(--oro)' },
+    { titulo: 'Producción de Cauchari–Olaroz (toneladas)', clave: 'produccion', tipo: 'barra', color: 'var(--tierra)' }
+  ];
+  const H = franjas.length * (alto + sep) + 20;
+  const paso = (W - izq - der) / filas.length;
+  const dibujo = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Lluvia, verdor de las vegas, piletas y producción de litio, año por año' });
+  franjas.forEach((f, n) => {
+    const arriba = n * (alto + sep) + 14;
+    const claves = [].concat(f.clave);
+    const valores = filas.flatMap((r) => claves.map((c) => r[c])).filter((v) => v != null);
+    const minimo = f.tipo === 'linea' ? Math.floor(Math.min(...valores) * 20) / 20 : 0;
+    const maximo = f.tipo === 'linea' ? Math.ceil(Math.max(...valores) * 20) / 20 : (Math.max(...valores) || 1);
+    const y = (v) => arriba + alto - ((v - minimo) / (maximo - minimo || 1)) * alto;
+    dibujo.append(svg('text', { x: izq, y: arriba - 4, class: 'eje titulo-franja' }, f.titulo));
+    for (const v of [minimo, maximo]) {
+      dibujo.append(svg('line', { x1: izq, x2: W - der, y1: y(v), y2: y(v), class: 'grilla' }));
+      dibujo.append(svg('text', { x: izq - 5, y: y(v) + 4, class: 'eje', 'text-anchor': 'end' },
+        f.tipo === 'linea' ? coma(v, 2) : (v >= 1000 ? miles(v / 1000) + ' mil' : miles(v))));
+    }
+    if (f.tipo === 'barra') {
+      filas.forEach((r, i) => {
+        if (r[f.clave] == null || r[f.clave] === 0) return;
+        const barra = svg('rect', { x: izq + i * paso + 1, y: y(r[f.clave]), width: Math.max(1, paso - 2), height: arriba + alto - y(r[f.clave]), fill: f.color, rx: 1.5 });
+        if (r.parcial && f.clave === 'produccion') barra.setAttribute('fill-opacity', '0.45');
+        barra.append(svg('title', {}, `${r.año}: ${miles(r[f.clave])}${r.parcial && f.clave === 'produccion' ? ' (hasta ' + PROYECTOS_LITIO.cauchari.produccionParcial.hasta + ')' : ''}`));
+        dibujo.append(barra);
+      });
+    } else {
+      for (const [c, color, rayas] of [['lejos', 'var(--pasto)', null], ['cerca', 'var(--tierra)', null]]) {
+        let d = '';
+        filas.forEach((r, i) => {
+          if (r[c] == null) return;
+          d += `${d && filas[i - 1] && filas[i - 1][c] != null ? 'L' : 'M'}${(izq + i * paso + paso / 2).toFixed(1)},${y(r[c]).toFixed(1)}`;
+        });
+        const linea = svg('path', { d, class: 'serie', stroke: color });
+        if (rayas) linea.setAttribute('stroke-dasharray', rayas);
+        dibujo.append(linea);
+      }
+    }
+  });
+  // Años abajo, y una línea fina donde aparecen las primeras piletas
+  const primera = filas.findIndex((r) => r.piletas >= 50);
+  if (primera >= 0) {
+    const x = izq + primera * paso;
+    dibujo.append(svg('line', { x1: x, x2: x, y1: 10, y2: H - 18, class: 'marca-piletas' }));
+  }
+  filas.forEach((r, i) => {
+    if (i === 0 || i === filas.length - 1 || (r.año % 5 === 0 && filas.length - 1 - i > 1)) {
+      dibujo.append(svg('text', { x: izq + i * paso + paso / 2, y: H - 4, class: 'eje', 'text-anchor': 'middle' }, r.año));
+    }
+  });
+  caja.append(dibujo);
+  const leyenda = el('ul', 'leyenda-mini');
+  const L = LITIO_VEGAS;
+  for (const [color, nombre] of [['var(--tierra)', `Vegas cercanas (hasta ${L.cerca_km} km de las piletas)`], ['var(--pasto)', `Vegas lejanas (${L.lejos_km[0]} a ${L.lejos_km[1]} km)`]]) {
+    const li = el('li');
+    const muestra = el('span', 'muestra');
+    muestra.style.background = color;
+    li.append(muestra, el('span', null, nombre));
+    leyenda.append(li);
+  }
+  caja.append(leyenda);
+  const boton = el('button', 'boton-secundario', 'Bajar estos datos (tabla)');
+  boton.type = 'button';
+  boton.addEventListener('click', bajarTablaLitio);
+  caja.append(boton);
+  return caja;
+}
+
+// Diferencia de verdor entre vegas cercanas y lejanas, antes y después de las piletas, dicha con palabras
+function lecturaLitioVegas() {
+  const L = LITIO_VEGAS;
+  const dif = (desde, hasta) => {
+    const v = L.años.map((a, i) => (a >= desde && a <= hasta && L.cerca[i] != null && L.lejos[i] != null ? L.cerca[i] - L.lejos[i] : null)).filter((x) => x != null);
+    return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
+  };
+  const antes = dif(2000, 2011), despues = dif(2019, L.años[L.años.length - 1]);
+  if (antes == null || despues == null) return 'Faltan datos para comparar.';
+  const cambio = despues - antes;
+  const lectura = Math.abs(cambio) < 0.02
+    ? 'La diferencia casi no cambió: en estos datos no aparece una señal de que las vegas cercanas se estén secando más que las lejanas.'
+    : cambio < 0
+      ? 'Las cercanas se separaron hacia abajo: es una señal para ir a mirar en el terreno, no una prueba de la causa.'
+      : 'Las cercanas se acercaron a las lejanas: en estos datos no aparece una señal de que se estén secando más.';
+  return `Las vegas cercanas y las lejanas suben y bajan juntas casi todos los años. Antes de las piletas (2000–2011) las cercanas tenían en promedio ${coma(Math.abs(antes), 2)} ${antes < 0 ? 'menos' : 'más'} de verdor que las lejanas; desde 2019, ${coma(Math.abs(despues), 2)} ${despues < 0 ? 'menos' : 'más'}. ${lectura}`;
+}
+
+// Los mismos datos en una tabla (CSV) que se abre con Excel o con la planilla de Google
+function bajarTablaLitio() {
+  const C = PROYECTOS_LITIO.cauchari;
+  const enc = ['año', 'lluvia_mm', 'verdor_vegas_cercanas_ndvi', 'verdor_vegas_lejanas_ndvi', 'piletas_ha', 'produccion_cauchari_olaroz_t', 'nota'];
+  const lineas = [enc.join(';')];
+  for (const r of serieLitio()) {
+    const n = (v, d) => (v == null ? '' : String(d != null ? v.toFixed(d) : v).replace('.', ','));
+    lineas.push([r.año, n(r.lluvia), n(r.cerca, 3), n(r.lejos, 3), n(r.piletas), n(r.produccion),
+      r.parcial ? `producción hasta ${C.produccionParcial.hasta}` : (C.produccionVerificada && C.produccion[r.año] != null && !C.produccionVerificada[r.año] ? 'producción sin verificar' : '')].join(';'));
+  }
+  lineas.push('');
+  lineas.push('Fuentes: lluvia CHIRPS (UCSB), año de julio a junio; verdor NDVI de enero a abril con Landsat 5, 7, 8 y 9 (30 m), en vegas que ya existían en 2000–2011; piletas medidas por Yaku con Landsat; producción informada por la empresa. Procesado por Yaku (Fundación Puna). Los datos no prueban causas.');
+  const blob = new Blob(['﻿' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'yaku_litio_vegas_lluvia.csv';
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// Una cancha de fútbol reglamentaria (105 × 68 m) tiene 0,714 hectáreas
+const CANCHA_HA = 0.714;
+
+// Perímetro en metros de un polígono en grados (aproximación plana, de sobra para una pileta)
+function perimetroM(anillo) {
+  let total = 0;
+  for (let i = 1; i < anillo.length; i++) {
+    const [x0, y0] = anillo[i - 1], [x1, y1] = anillo[i];
+    const kx = 111320 * Math.cos(((y0 + y1) / 2) * Math.PI / 180);
+    total += Math.hypot((x1 - x0) * kx, (y1 - y0) * 110574);
+  }
+  return total;
+}
+
+// Ficha de UNA pileta (se abre al tocarla). Tamaño medido (con su margen); agua evaporada calculada; salmuera y litio estimados.
 function abrirFichaPileta(p) {
   const proy = PROYECTOS_LITIO[p.complejo];
-  const m2 = p.ha * 10000;
+  const f = PILETAS_CADA_UNA.features.find((x) => x.properties.id === p.id);
+  // El borde se mide con la banda SWIR de Sentinel-2 (cuadros de 20 m): el borde real puede estar medio cuadro (10 m) para adentro o para afuera
+  const margenHa = f ? (perimetroM(f.geometry.coordinates[0]) * 10) / 10000 : p.ha * 0.08;
+  const haMin = Math.max(p.ha - margenHa, p.ha * 0.5), haMax = p.ha + margenHa;
   const [hMin, hMax] = PROFUNDIDAD_PILETAS.metros;
-  const evaporaM3 = m2 * proy.evaporacion;                       // metros cúbicos por año
   const [cMin, cMax] = proy.litioSalmuera || PROYECTOS_LITIO.cauchari.litioSalmuera;
   const [fMin, fMax] = proy.litioFinal;
   const toneladas = (m3, mgL) => (m3 * mgL) / 1e6;              // mg/L = gramos por m³; un millón de gramos = 1 tonelada
   const rango = (a, b) => (Math.round(a) === Math.round(b) ? miles(a) : `${miles(a)} y ${miles(b)}`);
+  const ha1 = (n) => coma(n, n < 10 ? 1 : 0).replace(',0', '');
   const litros = (m3) => millones(m3 * 1000);
-  const canchas = Math.round(p.ha / 0.7);
+  const canchas = Math.round(p.ha / CANCHA_HA);
+  const evaporaMax = haMax * 1e4 * proy.evaporacion;            // m³ por año con agua dulce: la salmuera evapora menos
+  const evaporaMin = haMin * 1e4 * proy.evaporacion * EVAPORACION_SALMUERA[0];
+  const etapas = proy.etapas
+    ? `En ${proy.nombre} hay ${proy.etapas.total} piletas y solo ${proy.etapas.finales} son las últimas, donde el litio ya está concentrado. Así que para la mayoría vale el primer número.`
+    : 'La mayoría de las piletas de una cadena son de las primeras, con salmuera poco concentrada: para ellas vale el primer número.';
   abrirFicha(`Pileta ${p.numero} · ${proy.nombre}`, [
-    seccion('Tamaño (medido)', `Unas ${coma(p.ha, 1).replace(',0', '')} hectáreas: más o menos ${canchas} cancha${canchas === 1 ? '' : 's'} de fútbol. Medido con Sentinel-2 en ${PILETAS_CADA_UNA.año}, sin contar los bordos.`, 'dato'),
-    seccion('Agua que se evapora (calculada)', `Unos ${litros(evaporaM3)} de litros por año se van al aire desde esta pileta. Sale de multiplicar su tamaño por lo que evapora la Puna: ${coma(proy.evaporacion, 1)} metros de agua por año, el dato que usa la empresa para diseñar sus piletas.`, 'atlas'),
-    seccion('Salmuera guardada (estimada)', `Si la salmuera tiene entre ${coma(hMin, 1)} y ${coma(hMax, 0)} metro de profundidad, la pileta guarda entre ${litros(m2 * hMin)} y ${litros(m2 * hMax)} de litros. La profundidad es un supuesto: las empresas no la publican.`),
-    seccion('Litio (estimado)', `Si es salmuera recién bombeada (unos ${miles(cMin)} mg de litio por litro): entre ${rango(toneladas(m2 * hMin, cMin), toneladas(m2 * hMax, cMax))} toneladas de litio. Si es de las últimas piletas, donde la salmuera ya se concentró (${miles(fMin)} a ${miles(fMax)} mg por litro): entre ${rango(toneladas(m2 * hMin, fMin), toneladas(m2 * hMax, fMax))} toneladas. Una tonelada de litio da unas ${coma(1 / LITIO_EN_CARBONATO, 1)} toneladas de carbonato de litio.`),
-    seccion('Cuidado', 'El satélite mide el tamaño, no lo que hay adentro. No sabemos en qué paso de la cadena está cada pileta ni cuánta salmuera tiene hoy: por eso el litio va como rango. El dato real se puede pedir con la Ley 27.275 de acceso a la información pública.', 'cuidado'),
-    seccion('De dónde salen los datos', `Tamaño: Yaku, con Sentinel-2 (Copernicus). Evaporación y litio en la salmuera: informes técnicos de las empresas. ${PROFUNDIDAD_PILETAS.fuente}`, 'fuente')
+    seccion('Tamaño (medido)', `${ha1(p.ha)} hectáreas`, 'dato'),
+    el('p', null, `Entre ${ha1(haMin)} y ${ha1(haMax)} hectáreas: el satélite mide en cuadros de 20 metros y el borde tiene ese margen. Son más o menos ${canchas} cancha${canchas === 1 ? '' : 's'} de fútbol. Medido con Sentinel-2 en ${PILETAS_CADA_UNA.año}, sin contar los muros de tierra que separan las piletas.`),
+    seccion('Agua que se evapora (calculada)', `Entre ${litros(evaporaMin)} y ${litros(evaporaMax)} de litros por año se van al aire desde esta pileta. Sale de multiplicar su tamaño por lo que evapora la Puna: ${coma(proy.evaporacion, 2)} metros de agua por año, el dato que usa la empresa para diseñar sus piletas. La salmuera evapora más lento que el agua dulce (${miles(EVAPORACION_SALMUERA[0] * 100)} a 100 %, según qué tan concentrada esté): por eso va como rango.`, 'atlas'),
+    seccion('Salmuera guardada (estimada)', `Si la salmuera tiene entre ${coma(hMin, 1)} y ${coma(hMax, 0)} metro de profundidad, la pileta guarda entre ${litros(haMin * 1e4 * hMin)} y ${litros(haMax * 1e4 * hMax)} de litros. La profundidad es un supuesto: las empresas no la publican.`),
+    seccion('Litio (estimado)', `Si tiene salmuera recién bombeada (${cMin === cMax ? miles(cMin) : `${miles(cMin)} a ${miles(cMax)}`} mg de litio por litro): entre ${rango(toneladas(haMin * 1e4 * hMin, cMin), toneladas(haMax * 1e4 * hMax, cMax))} toneladas de litio. Si es una de las últimas, con la salmuera ya concentrada (${miles(fMin)} a ${miles(fMax)} mg por litro): entre ${rango(toneladas(haMin * 1e4 * hMin, fMin), toneladas(haMax * 1e4 * hMax, fMax))} toneladas. ${etapas} Una tonelada de litio da unas ${coma(1 / LITIO_EN_CARBONATO, 1)} toneladas de carbonato de litio.`),
+    seccion('Cuidado', 'El satélite mide el tamaño, no lo que hay adentro. No sabemos en qué paso de la cadena está cada pileta ni cuánta salmuera tiene hoy: por eso el litio va como rango. Las comunidades pueden pedir el dato real con la Ley 27.275 de acceso a la información pública.', 'cuidado'),
+    seccion('De dónde salen los datos', `Tamaño: Yaku, con Sentinel-2 (Copernicus). Evaporación, piletas y litio en la salmuera: informes técnicos de las empresas. ${EVAPORACION_SALMUERA_FUENTE} ${PROFUNDIDAD_PILETAS.fuente}`, 'fuente')
   ]);
 }
 
@@ -944,8 +1091,23 @@ function abrirFichaPiletas() {
   partes.push(seccion('Cuánto crecieron',
     `En ${S.años[primero]} el satélite ya ve las primeras piletas: unas ${miles(S.olaroz[primero] + S.cauchari[primero])} hectáreas. ` +
     `En ${hoy} ocupan unas ${miles(haHoy)} hectáreas (${coma(haHoy / 100, 1)} km²): ${miles(S.olaroz[n])} de Olaroz y ${miles(S.cauchari[n])} de Cauchari–Olaroz. ` +
-    `Es como ${miles(haHoy / 0.714)} canchas de fútbol.`, 'dato'));
+    `Es como ${miles(haHoy / CANCHA_HA)} canchas de fútbol.`, 'dato'));
   partes.push(graficoPiletas());
+  if (typeof LITIO_VEGAS !== 'undefined') {
+    partes.push(seccion('Año por año: lluvia, vegas, piletas y producción',
+      'Cuatro datos con los mismos años, uno abajo del otro. La línea punteada marca cuando aparecen las primeras piletas. ' +
+      'Las vegas cercanas y las lejanas viven el mismo clima: si las dos suben y bajan juntas, manda algo que comparten. ' +
+      'Si las cercanas se separan de las lejanas después de las piletas, es una señal para mirar en el terreno, no una prueba.'));
+    partes.push(graficoLitioVegas());
+    partes.push(seccion('Qué muestran estos datos', lecturaLitioVegas(), 'dato'));
+    partes.push(seccion('Para leerlo bien',
+      `Vegas: lugares que en algún año de 2000 a 2011 tuvieron verdor de lluvias de ${coma(LITIO_VEGAS.umbral, 2)} o más. ` +
+      `Cercanas: hasta ${LITIO_VEGAS.cerca_km} km de las piletas (${miles(LITIO_VEGAS.hectareas.cerca)} hectáreas); hasta 5 km casi no hay vegas, porque las piletas están sobre el salar. ` +
+      `Lejanas: de ${LITIO_VEGAS.lejos_km[0]} a ${LITIO_VEGAS.lejos_km[1]} km (${miles(LITIO_VEGAS.hectareas.lejos)} hectáreas). ` +
+      'Desde 2013 el verdor sube en los dos grupos en parte porque cambió el satélite (Landsat 8 mide el verdor un poco más alto): por eso se comparan los dos grupos entre sí, no cada uno con su pasado. ' +
+      'El verdor de cada año casi no sigue a la lluvia de ese mismo año: las vegas dependen también del agua de abajo y de la lluvia de años anteriores. ' +
+      'Con cuadros de 30 metros y un promedio de muchas vegas se puede escapar lo que le pasa a una vega en particular, y el agua de abajo puede tardar años en notarse. Lo confirman los monitores en el terreno y los pozos.', 'cuidado'));
+  }
 
   // Cauchari–Olaroz: el proyecto con datos públicos completos
   const añoC = Math.max(...Object.keys(C.produccion).map(Number));
@@ -958,24 +1120,30 @@ function abrirFichaPiletas() {
     `La empresa informa ${miles(tC)} toneladas de carbonato de litio. Para eso hay que bombear del salar entre ` +
     `${millones(bajo * 1000)} y ${millones(alto * 1000)} de litros de salmuera por año: ` +
     `unos ${millones((bajo + alto) / 2 * 1000 / 365)} de litros por día, como ${miles((bajo + alto) / 2 / 2500)} piletas olímpicas por año. ` +
-    `Además usa ${C.aguaDulce[0]} a ${C.aguaDulce[1]} litros por segundo de agua dulce: entre ${millones(dulceAño[0])} y ${millones(dulceAño[1])} de litros por año.`));
+    `Además usa ${C.aguaDulce[0]} a ${C.aguaDulce[1]} litros por segundo de agua dulce: entre ${millones(dulceAño[0])} y ${millones(dulceAño[1])} de litros por año.` +
+    (C.produccionParcial ? ` En ${C.produccionParcial.año}, hasta ${C.produccionParcial.hasta}, ya produjo ${miles(C.produccionParcial.toneladas)} toneladas; su meta para el año es de ${miles(C.produccionParcial.meta[0])} a ${miles(C.produccionParcial.meta[1])}.` : '')));
   if (iC >= 0) {
     partes.push(seccion('Lo que se evapora', `Con ${miles(S.cauchari[iC])} hectáreas de piletas y ${coma(C.evaporacion, 1)} metros de evaporación por año (dato de la empresa), ` +
-      `las piletas de Cauchari–Olaroz pueden evaporar hasta ${millones(S.cauchari[iC] * 1e4 * C.evaporacion * 1000)} de litros por año. ` +
-      'La salmuera se evapora algo más lento que el agua dulce, así que el valor real es menor. Las dos cuentas, por producción y por superficie, dan del mismo orden.'));
+      `las piletas de Cauchari–Olaroz evaporan entre ${millones(S.cauchari[iC] * 1e4 * C.evaporacion * EVAPORACION_SALMUERA[0] * 1000)} y ${millones(S.cauchari[iC] * 1e4 * C.evaporacion * 1000)} de litros por año. ` +
+      `El número más bajo tiene en cuenta que la salmuera evapora más lento que el agua dulce (${miles(EVAPORACION_SALMUERA[0] * 100)} %). Las dos cuentas, por producción y por superficie, dan del mismo orden.`));
   }
 
-  // Olaroz: producción por separado solo hasta 2023
-  const añoO = Math.max(...Object.keys(O.produccion).map(Number));
-  const tO = O.produccion[añoO];
+  if (C.ampliacion) {
+    const A = C.ampliacion;
+    partes.push(seccion('Lo que viene en Cauchari–Olaroz',
+      `El Estado aprobó una ampliación: ${miles(A.toneladas)} toneladas más por año, para llegar a ${miles(A.total)}, más del doble de hoy. ` +
+      `Incluye ${A.obras}. La empresa prevé empezar a producir en ${A.operacion}. ` +
+      'Más producción quiere decir más salmuera bombeada. Las piletas nuevas se van a poder ver con el satélite: Yaku las va a medir año por año. ' +
+      'La resolución no dice cuánta agua dulce ni cuánta salmuera va a usar: ese dato está en el estudio de impacto ambiental de la ampliación.'));
+  }
+
+  // Olaroz: desde 2024 la producción sale sumada con otras minas; las cifras anteriores no se pudieron verificar en un documento oficial
   const rinde = iC >= 0 ? tC / S.cauchari[iC] : null;
-  let textoO = `La última producción publicada es de ${añoO}: unas ${miles(tO)} toneladas (aproximado, a verificar). ` +
-    `Para eso habría que bombear entre ${millones(salmueraBombeada(tO, C.litioSalmuera[1], C.recuperacion[1]) * 1000)} y ` +
-    `${millones(salmueraBombeada(tO, C.litioSalmuera[0], C.recuperacion[0]) * 1000)} de litros de salmuera, si su salmuera es parecida a la de Cauchari–Olaroz. ` +
-    `Desde 2024 la empresa no publica la producción de Olaroz por separado.`;
+  let textoO = `La empresa no publica cuánto produce Olaroz por separado: desde 2024 lo informa sumado con otras minas suyas, y las cifras anteriores no las pudimos confirmar en un documento oficial. ` +
+    `Lo que sí publica: la salmuera que bombea tiene unos ${miles(O.litioSalmuera[0])} mg de litio por litro, y su capacidad es de ${miles(O.capacidad)} toneladas por año.`;
   if (rinde) {
     textoO += ` Hoy tiene ${miles(S.olaroz[n])} hectáreas de piletas. Si rindieran como las de Cauchari–Olaroz en ${añoC} ` +
-      `(${miles(rinde)} toneladas por hectárea), producirían unas ${miles(S.olaroz[n] * rinde)} toneladas por año. Es una estimación de Yaku, no un dato de la empresa. Su capacidad declarada es de ${miles(O.capacidad)} toneladas por año.`;
+      `(${miles(rinde)} toneladas por hectárea), producirían unas ${miles(Math.round(S.olaroz[n] * rinde / 1000) * 1000)} toneladas por año. Es una estimación de Yaku, no un dato de la empresa.`;
   }
   partes.push(seccion('Olaroz', textoO));
 
@@ -983,176 +1151,22 @@ function abrirFichaPiletas() {
     'La salmuera no es agua para tomar: es agua muy salada de abajo del salar. La preocupación es si al bombearla baja el agua subterránea de la que viven las vegas y los bofedales. ' +
     'Estos números no lo prueban ni lo descartan: eso se estudia comparando las vegas cercanas y lejanas, con la lluvia de cada año, y con los pozos. ' +
     'Las superficies las mide Yaku con el satélite; la producción, la salmuera y el agua dulce son lo que informan las empresas.', 'cuidado'));
-  partes.push(seccion('De dónde salen los datos', [...C.fuentes, ...O.fuentes, 'Superficie de piletas: Landsat 30 m, época seca, procesado por Yaku en Google Earth Engine.'].join(' '), 'fuente'));
+  partes.push(seccion('De dónde salen los datos', [...C.fuentes, ...(C.ampliacion ? [C.ampliacion.fuente] : []), ...O.fuentes, 'Superficie de piletas: Landsat 30 m, época seca, procesado por Yaku en Google Earth Engine.'].join(' '), 'fuente'));
   abrirFicha('Piletas de litio de Olaroz y Cauchari–Olaroz', partes);
 }
 
 // ---------------------------------------------------------------------
-// "¿Qué pasó en este lugar?" — DESACTIVADO el 6/12/2026 (nadie lo llama).
-// Yaku lee los datos donde se toca el mapa
-// y los cuenta con palabras. Las lecturas son aproximadas.
+// Frases y gráficos de verdor y lluvia (para el resumen de la cuenca y el recorrido)
 // ---------------------------------------------------------------------
 
-const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
 const coma = (n, dec = 2) => n.toFixed(dec).replace('.', ',');
 
-// De dónde leer una capa en un lugar: una imagen y los límites que cubre
-function fuenteLectura(capa, año, estacion, [lon, lat]) {
-  if (capa.imagen) return { url: urlDe(capa, año, estacion), limites: capa.imagen.limites };
-  if (LOCAL) {
-    const datos = (LOCAL.lectura && LOCAL.lectura[capa.id]) || LOCAL.capas[capa.id];
-    return { url: datos.plantilla.replace('{año}', año).replace('{estacion}', estacion), limites: datos.limites };
-  }
-  // En vivo: la tesela que contiene el lugar
-  const z = Math.min(capa.maxzoom || 12, 12);
-  const n = 2 ** z;
-  const x = Math.floor(((lon + 180) / 360) * n);
-  const y = Math.floor(((1 - mercY(lat) / Math.PI) / 2) * n);
-  const lonDe = (i) => (i / n) * 360 - 180;
-  const latDe = (j) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
-  const url = urlDe(capa, año, estacion).replace('{z}', z).replace('{x}', x).replace('{y}', y);
-  return { url, limites: [lonDe(x), latDe(y + 1), lonDe(x + 1), latDe(y)] };
-}
-
-const imagenes = new Map();
-function cargarImagen(url) {
-  if (!imagenes.has(url)) {
-    imagenes.set(url, new Promise((listo) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => listo(img);
-      img.onerror = () => listo(null);
-      img.src = url;
-    }));
-  }
-  return imagenes.get(url);
-}
-
-const lienzo = document.createElement('canvas');
-lienzo.width = lienzo.height = 3;
-const pincel = lienzo.getContext('2d', { willReadFrequently: true });
-
-// Colores de los 9 píxeles alrededor del lugar
-async function leerPixeles(fuente, [lon, lat]) {
-  const img = await cargarImagen(fuente.url);
-  if (!img) return [];
-  const [o, s, e, n] = fuente.limites;
-  const px = Math.floor(((lon - o) / (e - o)) * img.width);
-  const py = Math.floor(((mercY(n) - mercY(lat)) / (mercY(n) - mercY(s))) * img.height);
-  if (px < 0 || py < 0 || px >= img.width || py >= img.height) return [];
-  pincel.clearRect(0, 0, 3, 3);
-  pincel.drawImage(img, px - 1, py - 1, 3, 3, 0, 0, 3, 3);
-  const d = pincel.getImageData(0, 0, 3, 3).data;
-  const colores = [];
-  for (let i = 0; i < d.length; i += 4) colores.push([d[i], d[i + 1], d[i + 2], d[i + 3]]);
-  return colores;
-}
-
-// Cómo pasar de un color a un número, según la capa
-const LECTORES = {
-  // Azul = más veces con agua (la transparencia también crece con el agua). Sin color = nunca hubo agua
-  agua_frecuencia: ([, , b, a]) => (a > 0 ? (b / 255) * 100 : 0),
-  // Rojo = menos agua que antes, verde = más. Negativo = pérdida
-  agua_cambio: ([r, g, , a]) => {
-    if (a < 40) return null;
-    if (r === g) return 0;
-    return r > g ? -(r / 255) * 100 : (g / 255) * 100;
-  },
-  // Capas de Earth Engine: se leen sus propios colores
-  agua_s2: ([, , , a]) => (a > 0 ? 1 : 0),
-  // 1 = agua nueva en la seca (naranja), 2 = agua de la seca que ya no está (violeta), 0 = sin cambio
-  cambio_seca: ([r, , b, a]) => (a < 40 ? 0 : r > b ? 1 : 2),
-  vega_s2: ([r, g, b, a]) => {
-    if (!a) return null; // no es vega
-    const clases = [[180, 96, 42], [217, 164, 65], [46, 139, 87]]; // sin pasto, seca, verde
-    const dist = clases.map(([cr, cg, cb]) => Math.abs(r - cr) + Math.abs(g - cg) + Math.abs(b - cb));
-    return dist.indexOf(Math.min(...dist));
-  },
-  // En el artefacto: imagen de valores en grises. En vivo: tabla oficial de colores de la NASA
-  ndvi: ([r, g, b, a]) => {
-    if (LOCAL) return r === 255 ? null : (r - 50) / 200;
-    if (!a) return null;
-    const valor = COLORES_NDVI[(r << 16) | (g << 8) | b];
-    return valor === undefined ? null : valor;
-  }
-};
-
-async function leerValor(capa, año, estacion, lugar) {
-  const valores = (await leerPixeles(fuenteLectura(capa, año, estacion, lugar), lugar))
-    .map(LECTORES[capa.lectura])
-    .filter((v) => v != null);
-  return valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null;
-}
-
 // --- Las frases ---
-
-function frasesAgua(frecuencia, cambio) {
-  const frases = [];
-  if (frecuencia == null) return frases;
-  const f = Math.round(frecuencia);
-  if (f >= 75) frases.push(`Casi siempre hubo agua acá: aparece en el ${f} % de las imágenes de 1984 a 2021.`);
-  else if (f >= 25) frases.push(`Hubo agua parte del tiempo: aparece en el ${f} % de las imágenes de 1984 a 2021.`);
-  else if (f >= 1) frases.push(`Hubo agua pocas veces (${f} % de las imágenes), por ejemplo después de lluvias fuertes.`);
-  else if (cambio != null && cambio <= -10) frases.push('Hoy casi no se ve agua en este lugar, pero antes había más.');
-  else frases.push('Los satélites no vieron agua en este lugar entre 1984 y 2021.');
-
-  if (cambio != null && Math.abs(cambio) >= 10) {
-    const c = Math.round(Math.abs(cambio));
-    const fuerza = c >= 60 ? 'fuerte' : c >= 25 ? 'moderada' : 'leve';
-    if (cambio < 0) {
-      frases.push(`Acá se perdió agua. Comparando 1984–1999 con 2000–2021, el agua aparece menos seguido: una baja ${fuerza}, de cerca del ${c} %.`);
-    } else {
-      frases.push(`Acá hay más agua que antes: una suba ${fuerza}, de cerca del ${c} %. Puede ser por lluvias, o por piletas o canales nuevos. Conviene mirarlo en la imagen del satélite.`);
-    }
-  } else if (f >= 1) {
-    frases.push('La cantidad de agua no cambió mucho entre 1984–1999 y 2000–2021.');
-  }
-  return frases;
-}
-
-// Calibrado para la Puna: el verdor típico de la estepa ronda 0,14 y las vegas superan 0,25
-function estadoVerdor(v) {
-  if (v == null) return 'sin vegetación que se pueda medir (puede ser agua, sal o suelo desnudo)';
-  if (v >= 0.25) return 'verde, con vegetación viva, como una vega o un pastizal denso';
-  if (v >= 0.15) return 'con pasto ralo, como la estepa de la Puna';
-  return 'casi sin vegetación';
-}
 
 const promedio = (vals) => {
   const ok = vals.filter((v) => v != null);
   return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
 };
-
-function frasesVerdor(serie) {
-  const frases = [];
-  const lluvias = serie.lluvias;
-  const ultimo = [...lluvias].reverse().find(([, v]) => v != null);
-  if (!ultimo) {
-    frases.push('No hay vegetación medible en este lugar en ningún año. Puede ser agua, sal o suelo desnudo.');
-    return frases;
-  }
-  frases.push(`En la época de lluvias de ${ultimo[0]}, este lugar se ve ${estadoVerdor(ultimo[1])} (verdor ${coma(ultimo[1])}).`);
-
-  const antes = promedio(lluvias.filter(([a]) => a <= 2005).map(([, v]) => v));
-  const ahora = promedio(lluvias.filter(([a]) => a >= lluvias[lluvias.length - 1][0] - 4).map(([, v]) => v));
-  // Con tan poca vegetación, los cambios son ruido de la medición
-  if (Math.max(antes || 0, ahora || 0) < 0.12) {
-    frases.push('Acá casi no hay vegetación en ningún año, así que el satélite no puede decir si cambió.');
-    return frases;
-  }
-  if (antes != null && ahora != null) {
-    const cambio = Math.round(((ahora - antes) / antes) * 100);
-    if (cambio <= -10) frases.push(`El verdor bajó: en los últimos 5 años es un ${-cambio} % menor que en 2001–2005, en época de lluvias.`);
-    else if (cambio >= 10) frases.push(`El verdor subió: en los últimos 5 años es un ${cambio} % mayor que en 2001–2005, en época de lluvias.`);
-    else frases.push('El verdor de los últimos 5 años es parecido al de 2001–2005, en época de lluvias.');
-  }
-  const conDato = lluvias.filter(([, v]) => v != null);
-  if (conDato.length > 5) {
-    const peor = conDato.reduce((m, x) => (x[1] < m[1] ? x : m));
-    frases.push(`El año con menos verdor en época de lluvias fue ${peor[0]}.`);
-  }
-  return frases;
-}
 
 // --- El gráfico del verdor: dos líneas, una por época ---
 
@@ -1271,13 +1285,6 @@ function graficoVerdor(serie, opciones = {}) {
 
 // --- La lluvia ---
 
-// Lluvia de cada año en el punto de la grilla más cercano: [[año, mm], ...]
-function lluviaEn([lon, lat]) {
-  const cerca = (lista, v) => lista.reduce((m, x, i) => (Math.abs(x - v) < Math.abs(lista[m] - v) ? i : m), 0);
-  const i = cerca(LLUVIA.lats, lat) * LLUVIA.lons.length + cerca(LLUVIA.lons, lon);
-  return LLUVIA.años.map((a, k) => [a, LLUVIA.mm[i][k]]);
-}
-
 // Lluvia promedio en los dos períodos que compara la capa "Cambio del agua"
 function lluviaPeriodos(lluvia) {
   const antes = promedio(lluvia.filter(([a]) => a >= 1984 && a <= 1999).map(([, v]) => v));
@@ -1315,18 +1322,6 @@ function cambioPct(serie) {
   return antes && ahora != null ? Math.round(((ahora - antes) / antes) * 100) : null;
 }
 
-function frasesLluvia(lluvia) {
-  const media = promedio(lluvia.map(([, v]) => v));
-  const seco = lluvia.reduce((m, x) => (x[1] < m[1] ? x : m));
-  const frases = [`Acá llueve en promedio unos ${Math.round(media)} mm por año.`];
-  const c = cambioPct(lluvia);
-  if (c <= -10) frases.push(`En los últimos 5 años llovió un ${-c} % menos que en 2001–2005.`);
-  else if (c >= 10) frases.push(`En los últimos 5 años llovió un ${c} % más que en 2001–2005.`);
-  else frases.push('En los últimos 5 años llovió parecido a 2001–2005.');
-  frases.push(`El año más seco fue ${seco[0]}, con ${seco[1]} mm (de julio de ${seco[0] - 1} a junio de ${seco[0]}).`);
-  return frases;
-}
-
 // Lo que puede significar que el verdor y la lluvia cambien juntos o no
 function fraseInterpretacion(verdor, lluvia) {
   if (verdor == null || lluvia == null) return '';
@@ -1336,30 +1331,6 @@ function fraseInterpretacion(verdor, lluvia) {
   if (verdor >= 10) return 'El verdor subió aunque no llovió más. Puede ser por riego, por un año puntual o por cambios en la vegetación.';
   if (lluvia <= -10) return 'Aunque llovió menos, el verdor se mantuvo.';
   return 'El verdor y la lluvia se mantuvieron parecidos.';
-}
-
-// Alerta: el último año está muy por debajo de lo normal para esa época
-function alertasVerdor(serie, lluvia) {
-  const alertas = [];
-  for (const est of ['lluvias', 'seca']) {
-    const base = serie[est].filter(([a, v]) => a <= 2020 && v != null).map(([, v]) => v);
-    const ultimo = [...serie[est]].reverse().find(([, v]) => v != null);
-    if (base.length < 10 || !ultimo || ultimo[0] <= 2020) continue;
-    const media = promedio(base);
-    const desvio = Math.sqrt(promedio(base.map((v) => (v - media) ** 2)));
-    if (media < 0.12 || desvio < 0.005 || (ultimo[1] - media) / desvio > -1.5) continue;
-    let frase = `En ${MES_ESTACION[est]} de ${ultimo[0]} este lugar estuvo bastante más seco que lo normal para la época ${est === 'lluvias' ? 'de lluvias' : 'seca'}.`;
-    const lluviaAño = lluvia.find(([a]) => a === ultimo[0]);
-    const mediaLluvia = promedio(lluvia.map(([, v]) => v));
-    if (lluviaAño) {
-      const dif = Math.round(((lluviaAño[1] - mediaLluvia) / mediaLluvia) * 100);
-      frase += dif <= -15
-        ? ` Ese año llovió un ${-dif} % menos que el promedio: la sequía puede explicarlo.`
-        : ' Ese año la lluvia fue normal o mayor: conviene revisar qué está pasando.';
-    }
-    alertas.push(frase);
-  }
-  return alertas;
 }
 
 function graficoLluvia(lluvia, titulo = 'Lluvia de cada año (mm)') {
@@ -1436,119 +1407,8 @@ function botonCompartir(titulo, bloques) {
   return boton;
 }
 
-// --- Con detalle de 10 m: las capas de Earth Engine (Sentinel-2, 2019–2026) ---
-
-const NOMBRE_CLASE = ['sin pasto', 'vega seca', 'vega verde'];
-
-async function leerSentinel(lugar) {
-  const vegas = capaPorId('vegas_3');
-  const agua = capaPorId('agua_estacion');
-  const cambios = capaPorId('cambios_seca');
-  const filas = await Promise.all(AÑOS_EE.flatMap((a) => ['lluvias', 'seca'].map(async (est) => ({
-    a, est,
-    vega: await leerValor(vegas, a, est, lugar),
-    agua: await leerValor(agua, a, est, lugar)
-  }))));
-  filas.sort((p, q) => p.a - q.a || (p.est === 'lluvias' ? -1 : 1));
-  // El cambio se lee como el valor más repetido de los 9 píxeles, no como promedio
-  const colores = await leerPixeles(fuenteLectura(cambios, null, null, lugar), lugar);
-  const votos = [0, 0, 0];
-  colores.map(LECTORES.cambio_seca).forEach((v) => votos[v]++);
-  filas.cambio = votos[1] >= 3 ? 1 : votos[2] >= 3 ? 2 : 0;
-  return filas;
-}
-
-function frasesSentinel(filas, frecuenciaHistorica) {
-  const frases = [];
-  const clase = (f) => (f.vega == null ? null : Math.round(f.vega));
-  const lluvias = filas.filter((f) => f.est === 'lluvias' && f.vega != null);
-  if (lluvias.length) {
-    const ultima = (est) => [...filas].reverse().find((f) => f.est === est && f.vega != null);
-    const l = ultima('lluvias');
-    const s = ultima('seca');
-    let frase = `Este lugar es parte de una vega. En las lluvias de ${l.a} estaba como ${NOMBRE_CLASE[clase(l)]}`;
-    frase += s ? `, y en la seca de ${s.a}, como ${NOMBRE_CLASE[clase(s)]}.` : '.';
-    frases.push(frase);
-    const verdes = lluvias.filter((f) => clase(f) === 2).length;
-    frases.push(`Estuvo verde en ${verdes} de las ${lluvias.length} épocas de lluvias desde 2019.`);
-    const antes = promedio(lluvias.filter((f) => f.a <= 2021).map((f) => f.vega));
-    const ahora = promedio(lluvias.filter((f) => f.a >= 2024).map((f) => f.vega));
-    if (antes != null && ahora != null && ahora - antes <= -0.7) frases.push('La vega empeoró: en las lluvias de los últimos años está más seca que en 2019–2021. Vale la pena ir a ver qué pasó.');
-    else if (antes != null && ahora != null && ahora - antes >= 0.7) frases.push('La vega mejoró: en las lluvias de los últimos años está más verde que en 2019–2021.');
-  }
-  if (filas.cambio === 1) frases.push('En la época seca de 2024–2026 apareció agua acá, donde en 2019–2021 no había. Puede ser una pileta, un pozo o una obra: conviene ir a ver.');
-  if (filas.cambio === 2) frases.push('El agua que había acá en la época seca de 2019–2021 ya no está en 2024–2026.');
-  const conAgua = filas.filter((f) => f.agua != null && f.agua >= 0.5);
-  if (conAgua.length) {
-    const u = conAgua[conAgua.length - 1];
-    frases.push(`Hubo agua en ${conAgua.length} de las ${filas.length} épocas entre 2019 y 2026. La última vez: época ${u.est === 'lluvias' ? 'de lluvias' : 'seca'} de ${u.a}.`);
-    if (u.a <= 2024) frases.push(`Desde ${u.a} no se volvió a ver agua en este lugar.`);
-  } else if (frecuenciaHistorica != null && frecuenciaHistorica >= 5) {
-    frases.push('Desde 2019 no se vio agua en este lugar, aunque entre 1984 y 2021 sí hubo agua algunas veces.');
-  }
-  return frases;
-}
-
 // --- Juntar todo en la ficha ---
 
-let marcador = null;
-let lecturaActual = 0;
-
-async function contarLugar(mapa, lugar) {
-  $('pista').hidden = true;
-  if (!marcador) marcador = new maplibregl.Marker({ color: '#e0a82e' });
-  marcador.setLngLat(lugar).addTo(mapa);
-  const turno = ++lecturaActual;
-  abrirFicha('¿Qué pasó en este lugar?', [el('p', 'cargando', 'Leyendo lo que vieron los satélites…')]);
-
-  const agua40 = capaPorId('agua_40');
-  const cambio = capaPorId('agua_cambio');
-  const verdor = capaPorId('verdor');
-  const [frecuencia, delta] = await Promise.all([
-    leerValor(agua40, null, null, lugar),
-    leerValor(cambio, null, null, lugar)
-  ]);
-  const serie = { lluvias: [], seca: [] };
-  await Promise.all(verdor.años.flatMap((a) =>
-    ['lluvias', 'seca'].map(async (est) => serie[est].push([a, await leerValor(verdor, a, est, lugar)]))
-  ));
-  serie.lluvias.sort((p, q) => p[0] - q[0]);
-  serie.seca.sort((p, q) => p[0] - q[0]);
-  const sentinel = await leerSentinel(lugar);
-  if (turno !== lecturaActual || !$('ficha').open) return; // se tocó otro lugar o se cerró la ficha
-
-  const lluviaLarga = lluviaEn(lugar); // desde 1984
-  const lluvia = lluviaLarga.filter(([a]) => a >= 2001); // mismos años que el verdor
-  const hayVerdor = serie.lluvias.some(([, v]) => v != null && v >= 0.12);
-  const bloques = [];
-  const alertas = hayVerdor ? alertasVerdor(serie, lluvia) : [];
-  if (alertas.length) bloques.push(['Atención', alertas]);
-  const agua = frasesAgua(frecuencia, delta);
-  if (delta != null && delta <= -10) agua.push(fraseAguaYLluvia(delta, lluviaLarga));
-  if (agua.length) bloques.push(['El agua', agua]);
-  const detalle = frasesSentinel(sentinel, frecuencia);
-  if (detalle.length) bloques.push(['Con detalle de 10 metros (2019–2026)', detalle]);
-  bloques.push(['El verdor del pasto', frasesVerdor(serie)]);
-  bloques.push(['La lluvia', frasesLluvia(lluvia)]);
-  const lectura = hayVerdor ? fraseInterpretacion(cambioPct(serie.lluvias), cambioPct(lluvia)) : '';
-  if (lectura) bloques.push(['Qué puede significar', [lectura]]);
-
-  const partes = [];
-  for (const [titulo, frases] of bloques) {
-    const caja = seccionLista(titulo, frases);
-    if (titulo === 'Atención') caja.classList.add('alerta');
-    partes.push(caja);
-    if (titulo === 'El verdor del pasto' && serie.lluvias.some(([, v]) => v != null)) partes.push(graficoVerdor(serie));
-    if (titulo === 'La lluvia') partes.push(graficoLluvia(lluvia));
-  }
-  partes.push(seccion('Para tener en cuenta',
-    'Estas lecturas son automáticas y aproximadas. El verdor de 26 años se mide en cuadritos de 250 metros, que mezclan vega, suelo y piedra; el detalle de 10 metros existe desde 2019. La lluvia sale de CHIRPS (satélites y estaciones), resumida en cuadros de unos 25 km. Lo que dice el satélite hay que confirmarlo en el terreno y con la comunidad.',
-    'cuidado'));
-  const ubicacion = `Latitud ${coma(lugar[1], 4)}, longitud ${coma(lugar[0], 4)}`;
-  partes.push(seccion('Ubicación', ubicacion, 'fuente'));
-  partes.push(botonCompartir('Lugar: ' + ubicacion, bloques));
-  $('ficha-cuerpo').replaceChildren(...partes);
-}
 
 function seccionLista(titulo, frases) {
   const caja = el('div');
@@ -1740,7 +1600,6 @@ function abrirRecorrido(si) {
   $('recorrido').hidden = !si;
   if (!si) mapaA.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 });
   $('tarjeta').hidden = si;
-  $('pista').hidden = true;
   $('panel').classList.remove('abierto');
   if (si) { marcarPregunta(null); $('portada').hidden = true; irAPaso(0); }
 }
@@ -1808,7 +1667,6 @@ function elegirPregunta(id, numeroOpcion = 0) {
   pararPlay();
   if (!$('recorrido').hidden) abrirRecorrido(false);
   $('portada').hidden = true;
-  $('pista').hidden = true;
   if ($('ficha').open) $('ficha').close();
   $('panel').classList.remove('abierto');
 
@@ -1904,7 +1762,6 @@ function iniciar() {
   armarPreguntas();
 
   $('cerrar-ficha').addEventListener('click', () => $('ficha').close());
-  $('ficha').addEventListener('close', () => marcador && marcador.remove());
   $('ficha').addEventListener('click', (e) => { if (e.target === $('ficha')) $('ficha').close(); });
 
   actualizarTodo();

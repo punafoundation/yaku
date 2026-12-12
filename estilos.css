@@ -204,16 +204,6 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
 .ficha .dato { font-size: 1.3rem; font-weight: 800; }
 .ficha .ejemplo { display: inline-block; font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--tierra); border-radius: 6px; padding: 2px 8px; }
 
-/* Pista sobre el mapa */
-.pista {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; margin: 0;
-  width: max-content; max-width: calc(100% - 130px);
-  padding: 8px 14px; border-radius: 999px; background: rgb(255 255 255 / .95); box-shadow: var(--sombra);
-  font-size: .9rem; font-weight: 700; text-align: center; color: var(--tinta); pointer-events: none;
-}
-
-/* Ficha "¿Qué pasó en este lugar?" */
-.ficha .cargando { color: var(--suave); padding: 12px 0; }
 .frases { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; max-width: 62ch; }
 .frases li::marker { color: var(--agua); }
 
@@ -228,6 +218,9 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
 .grafico .eje { fill: var(--suave); font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums; }
 .grafico .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .grafico .serie.lluvias { stroke: var(--pasto); }
+.grafico .titulo-franja { font-size: 12px; font-weight: 700; fill: var(--tinta); }
+.grafico .boton-secundario { justify-self: start; min-height: 44px; padding: 10px 16px; border: 1.5px solid var(--agua); border-radius: 999px; background: var(--hoja); color: var(--agua); font: inherit; font-weight: 700; cursor: pointer; }
+.grafico .marca-piletas { stroke: var(--oro); stroke-width: 1; stroke-dasharray: 3 3; }
 .grafico .serie.seca { stroke: var(--tierra); stroke-dasharray: 5 4; }
 .grafico .punto-final { stroke: var(--hoja); stroke-width: 2; }
 .grafico .punto-final.lluvias { fill: var(--pasto); }
