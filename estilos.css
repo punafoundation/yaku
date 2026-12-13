@@ -219,7 +219,7 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--agua); margin
 .grafico .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .grafico .serie.lluvias { stroke: var(--pasto); }
 .grafico .titulo-franja { font-size: 12px; font-weight: 700; fill: var(--tinta); }
-.grafico .boton-secundario { justify-self: start; min-height: 44px; padding: 10px 16px; border: 1.5px solid var(--agua); border-radius: 999px; background: var(--hoja); color: var(--agua); font: inherit; font-weight: 700; cursor: pointer; }
+#ficha .boton-secundario { justify-self: start; min-height: 44px; padding: 10px 16px; border: 1.5px solid var(--agua); border-radius: 999px; background: var(--hoja); color: var(--agua); font: inherit; font-weight: 700; cursor: pointer; }
 .grafico .marca-piletas { stroke: var(--oro); stroke-width: 1; stroke-dasharray: 3 3; }
 .grafico .serie.seca { stroke: var(--tierra); stroke-dasharray: 5 4; }
 .grafico .punto-final { stroke: var(--hoja); stroke-width: 2; }
@@ -466,3 +466,11 @@ body.ver-tiempo .chip-tiempo { display: none; }
   .tiempo .sin-tiempo { grid-column: 1 / -1; }
   .chip-tiempo { bottom: 36px; right: 56px; }
 }
+
+/* Historia de una pileta: un cuadrito por año */
+.historia-pileta { display: flex; gap: 3px; margin: 0.4rem 0 0.2rem; }
+.historia-pileta span { flex: 1; height: 1.4rem; border-radius: 4px; background: #0b4f8a; }
+.historia-fechas { display: flex; justify-content: space-between; font-size: 0.85rem; color: #555; }
+.historia-nota { font-size: 0.9rem; color: #555; margin-top: 0.2rem; }
+.recorrido-piletas { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0; }
+.recorrido-piletas .boton-secundario:disabled { opacity: 0.4; cursor: default; }

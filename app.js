@@ -378,22 +378,27 @@ function abrirFichaTerritorio(p) {
 
 // Cada pileta de litio por separado: se toca y cuenta su tamaño, el agua que evapora y el litio estimado
 function agregarPiletas(mapa, capa) {
-  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
-  // Relleno casi invisible: sirve para poder tocar la pileta
-  mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.04 } });
+  // A cada pileta se le suma el año en que aparece (datos/piletas_historia.js)
+  const H = typeof PILETAS_HISTORIA !== 'undefined' ? PILETAS_HISTORIA.piletas : {};
+  const datos = { ...capa.datos, features: capa.datos.features.map((f) => ({ ...f, properties: { ...f.properties, desde: H[f.properties.id]?.desde || 9999 } })) };
+  mapa.addSource(capa.id, { type: 'geojson', data: datos });
+  // Relleno con el color de la época en que aparece la pileta; también sirve para poder tocarla
+  const color = ['step', ['get', 'desde'], PERIODOS_PILETAS[0].color];
+  for (let i = 1; i < PERIODOS_PILETAS.length; i++) color.push(PERIODOS_PILETAS[i - 1].hasta + 1, PERIODOS_PILETAS[i].color);
+  mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, paint: { 'fill-color': color, 'fill-opacity': 0.55 } });
   // La pileta que está debajo del mouse se ilumina
   mapa.addLayer({
     id: capa.id + '-encima', type: 'fill', source: capa.id, filter: ['==', ['get', 'id'], ''],
-    paint: { 'fill-color': '#e0a82e', 'fill-opacity': 0.35 }
+    paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.5 }
   });
   mapa.addLayer({
     id: capa.id + '-borde', type: 'line', source: capa.id,
     paint: { 'line-color': '#ffffff', 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 2] }
   });
-  // La pileta elegida, con borde oro grueso
+  // La pileta elegida, con borde blanco grueso
   mapa.addLayer({
     id: capa.id + '-centro', type: 'line', source: capa.id, filter: ['==', ['get', 'id'], mapa.piletaElegida || ''],
-    paint: { 'line-color': '#e0a82e', 'line-width': 4 }
+    paint: { 'line-color': '#ffffff', 'line-width': 5 }
   });
   if (mapa.piletasListas) return; // los toques se anotan una sola vez
   mapa.piletasListas = true;
@@ -761,7 +766,9 @@ function actualizarMapas() {
 function abrirFicha(titulo, partes) {
   $('ficha-titulo').textContent = titulo;
   $('ficha-cuerpo').replaceChildren(...partes);
-  $('ficha').showModal();
+  if (!$('ficha').open) $('ficha').showModal();
+  $('ficha-cuerpo').scrollTop = 0; // cada ficha nueva empieza arriba
+  $('ficha').scrollTop = 0;
 }
 
 // Una sección con datos en filas (nombre: valor)
@@ -1085,15 +1092,93 @@ function abrirFichaPileta(p) {
   const etapas = proy.etapas
     ? `En ${proy.nombre} hay ${proy.etapas.total} piletas y solo ${proy.etapas.finales} son las últimas, donde el litio ya está concentrado. Así que para la mayoría vale el primer número.`
     : 'La mayoría de las piletas de una cadena son de las primeras, con salmuera poco concentrada: para ellas vale el primer número.';
+  const personas = (m3) => miles((m3 * 1000) / (LITROS_POR_PERSONA * 365));
   abrirFicha(`Pileta ${p.numero} · ${proy.nombre}`, [
+    botonesRecorridoPiletas(p.id),
+    ...historiaPileta(p.id),
     seccion('Tamaño (medido)', `${ha1(p.ha)} hectáreas`, 'dato'),
     el('p', null, `Entre ${ha1(haMin)} y ${ha1(haMax)} hectáreas: el satélite mide en cuadros de 20 metros y el borde tiene ese margen. Son más o menos ${canchas} cancha${canchas === 1 ? '' : 's'} de fútbol. Medido con Sentinel-2 en ${PILETAS_CADA_UNA.año}, sin contar los muros de tierra que separan las piletas.`),
     seccion('Agua que se evapora (calculada)', `Entre ${litros(evaporaMin)} y ${litros(evaporaMax)} de litros por año se van al aire desde esta pileta. Sale de multiplicar su tamaño por lo que evapora la Puna: ${coma(proy.evaporacion, 2)} metros de agua por año, el dato que usa la empresa para diseñar sus piletas. La salmuera evapora más lento que el agua dulce (${miles(EVAPORACION_SALMUERA[0] * 100)} a 100 %, según qué tan concentrada esté): por eso va como rango.`, 'atlas'),
+    seccion('Para darse una idea', `Con esa cantidad de agua, entre ${personas(evaporaMin)} y ${personas(evaporaMax)} personas tendrían ${LITROS_POR_PERSONA} litros por día durante todo un año. La ONU dice que una persona necesita entre 50 y 100 litros por día para tomar, cocinar y lavarse. No es agua para tomar: es salmuera, agua muy salada que sale de abajo del salar. Pero es agua de la cuenca que se va al aire.`),
     seccion('Salmuera guardada (estimada)', `Si la salmuera tiene entre ${coma(hMin, 1)} y ${coma(hMax, 0)} metro de profundidad, la pileta guarda entre ${litros(haMin * 1e4 * hMin)} y ${litros(haMax * 1e4 * hMax)} de litros. La profundidad es un supuesto: las empresas no la publican.`),
     seccion('Litio (estimado)', `Si tiene salmuera recién bombeada (${cMin === cMax ? miles(cMin) : `${miles(cMin)} a ${miles(cMax)}`} mg de litio por litro): entre ${rango(toneladas(haMin * 1e4 * hMin, cMin), toneladas(haMax * 1e4 * hMax, cMax))} toneladas de litio. Si es una de las últimas, con la salmuera ya concentrada (${miles(fMin)} a ${miles(fMax)} mg por litro): entre ${rango(toneladas(haMin * 1e4 * hMin, fMin), toneladas(haMax * 1e4 * hMax, fMax))} toneladas. ${etapas} Una tonelada de litio da unas ${coma(1 / LITIO_EN_CARBONATO, 1)} toneladas de carbonato de litio.`),
     seccion('Cuidado', 'El satélite mide el tamaño, no lo que hay adentro. No sabemos en qué paso de la cadena está cada pileta ni cuánta salmuera tiene hoy: por eso el litio va como rango. Las comunidades pueden pedir el dato real con la Ley 27.275 de acceso a la información pública.', 'cuidado'),
-    seccion('De dónde salen los datos', `Tamaño: Yaku, con Sentinel-2 (Copernicus). Evaporación, piletas y litio en la salmuera: informes técnicos de las empresas. ${EVAPORACION_SALMUERA_FUENTE} ${PROFUNDIDAD_PILETAS.fuente}`, 'fuente')
+    seccion('De dónde salen los datos', `Tamaño: Yaku, con Sentinel-2 (Copernicus). Año en que aparece: Yaku, con Landsat (USGS/NASA). Evaporación, piletas y litio en la salmuera: informes técnicos de las empresas. Litros por persona: Organización Mundial de la Salud y ONU (derecho humano al agua). ${EVAPORACION_SALMUERA_FUENTE} ${PROFUNDIDAD_PILETAS.fuente}`, 'fuente'),
+    botonesRecorridoPiletas(p.id)
   ]);
+}
+
+// Litros por día para una persona (la ONU y la OMS hablan de 50 a 100): se usa el número alto
+const LITROS_POR_PERSONA = 100;
+
+// Historia de una pileta: desde qué año se ve con salmuera y una tira con los años
+function historiaPileta(id) {
+  if (typeof PILETAS_HISTORIA === 'undefined' || !PILETAS_HISTORIA.piletas[id]) return [];
+  const { años, llena } = PILETAS_HISTORIA;
+  const h = PILETAS_HISTORIA.piletas[id];
+  const orden = ordenPiletas();
+  const lugar = orden.findIndex((f) => f.properties.id === id) + 1;
+  const vacios = años.filter((a, i) => h.desde && a > h.desde && h.partes[i] < llena);
+  let texto = h.desde
+    ? `Se ve con salmuera desde ${h.desde}. Antes, en ese lugar el satélite no veía agua. Es la número ${lugar} de ${orden.length}, contando de la más vieja a la más nueva.`
+    : 'No se llega a ver con salmuera en la mayoría de los años: puede estar vacía o en cosecha de sal.';
+  if (vacios.length) texto += ` En ${vacios.join(', ')} se vio con menos salmuera: puede haber estado vacía o en cosecha de sal.`;
+  const tira = el('div', 'historia-pileta');
+  años.forEach((a, i) => {
+    const cuadro = el('span', null);
+    cuadro.style.opacity = String(Math.max(0.12, h.partes[i]));
+    cuadro.title = `${a}: ${Math.round(h.partes[i] * 100)} % con salmuera`;
+    tira.append(cuadro);
+  });
+  const fechas = el('div', 'historia-fechas');
+  fechas.append(el('span', null, String(años[0])), el('span', null, String(años[años.length - 1])));
+  const nota = el('p', 'historia-nota', 'Cada cuadrito es un año. Más oscuro: más parte de la pileta con salmuera.');
+  return [seccion('Su historia', texto, 'dato'), tira, fechas, nota];
+}
+
+// Las piletas ordenadas de la más vieja a la más nueva (para recorrerlas una por una)
+function ordenPiletas() {
+  const H = typeof PILETAS_HISTORIA !== 'undefined' ? PILETAS_HISTORIA.piletas : {};
+  const desde = (f) => H[f.properties.id]?.desde || 9999;
+  return [...PILETAS_CADA_UNA.features].sort((a, b) =>
+    desde(a) - desde(b) || a.properties.complejo.localeCompare(b.properties.complejo) || a.properties.numero - b.properties.numero);
+}
+
+function botonesRecorridoPiletas(id) {
+  const orden = ordenPiletas();
+  const i = orden.findIndex((f) => f.properties.id === id);
+  const caja = el('div', 'recorrido-piletas');
+  const boton = (texto, destino) => {
+    const b = el('button', 'boton-secundario', texto);
+    b.type = 'button';
+    b.disabled = destino < 0 || destino >= orden.length;
+    b.addEventListener('click', () => irAPileta(destino));
+    return b;
+  };
+  caja.append(boton('Anterior', i - 1), boton(`Siguiente pileta (${i + 2 > orden.length ? orden.length : i + 2} de ${orden.length})`, i + 1));
+  return caja;
+}
+
+// Lleva el mapa a una pileta (por su lugar en el orden), la marca y abre su ficha
+function irAPileta(n) {
+  const orden = ordenPiletas();
+  const f = orden[n];
+  if (!f) return;
+  // Si las piletas no están prendidas, se abre la opción «Piletas de litio»
+  if (!estado.prendidas.has('piletas_una')) {
+    const nuevo = PREGUNTAS.find((q) => q.opciones.some((o) => (o.capas || []).includes('piletas_una')));
+    elegirPregunta(nuevo.id, nuevo.opciones.findIndex((o) => (o.capas || []).includes('piletas_una')));
+  }
+  const ultimo = PILETAS_SERIE.años[PILETAS_SERIE.años.length - 1];
+  if (!estado.comparando && estado.año !== ultimo) { estado.año = ultimo; actualizarMapas(); }
+  const mapa = estado.comparando ? mapaB : mapaA;
+  const anillo = f.geometry.coordinates[0];
+  const xs = anillo.map((c) => c[0]), ys = anillo.map((c) => c[1]);
+  mapa.piletaElegida = f.properties.id;
+  if (mapa.getLayer('piletas_una-centro')) mapa.setFilter('piletas_una-centro', ['==', ['get', 'id'], f.properties.id]);
+  $('ficha').close();
+  mapa.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 120, maxZoom: 14.5, duration: 1500 });
+  mapa.once('moveend', () => setTimeout(() => abrirFichaPileta(f.properties), 400));
 }
 
 function abrirFichaPiletas() {
@@ -1108,6 +1193,10 @@ function abrirFichaPiletas() {
     `En ${S.años[primero]} el satélite ya ve las primeras piletas: unas ${miles(S.olaroz[primero] + S.cauchari[primero])} hectáreas. ` +
     `En ${hoy} ocupan unas ${miles(haHoy)} hectáreas (${coma(haHoy / 100, 1)} km²): ${miles(S.olaroz[n])} de Olaroz y ${miles(S.cauchari[n])} de Cauchari–Olaroz. ` +
     `Es como ${miles(haHoy / CANCHA_HA)} canchas de fútbol.`, 'dato'));
+  const recorrer = el('button', 'boton-secundario', 'Recorrer las piletas, de la más vieja a la más nueva');
+  recorrer.type = 'button';
+  recorrer.addEventListener('click', () => irAPileta(0));
+  partes.push(recorrer);
   partes.push(graficoPiletas());
   if (typeof LITIO_VEGAS !== 'undefined') {
     partes.push(seccion('Año por año: lluvia, vegas, piletas y producción',
