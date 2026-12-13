@@ -46,7 +46,7 @@ function el(etiqueta, clase, texto) {
 const capaPorId = (id) => CAPAS.find((c) => c.id === id);
 const capasActivas = () => CAPAS.filter((c) => estado.prendidas.has(c.id) && !c.proximamente);
 // La foto del satélite de fondo ('sentinel') solo suma años cuando no hay otra capa de datos prendida:
-// así la línea de tiempo no aparece en glaciares, derechos mineros o vegas, que no cambian con el año.
+// así la línea de tiempo no aparece en glaciares, concesiones mineras o vegas, que no cambian con el año.
 const capasConTiempo = () => {
   const activas = capasActivas();
   const otras = activas.filter((c) => !['sentinel', 'cuenca'].includes(c.id));
@@ -188,7 +188,7 @@ function sincronizar(mapa, año) {
     if (capa.zonas) { sincronizarZonas(mapa, capa, año, prendida); continue; }
 
     if (!prendida) {
-      for (const id of [capa.id + '-centro', capa.id + '-borde', capa.id, capa.id + '-fondo', capa.id + '-relleno']) if (mapa.getLayer(id)) mapa.removeLayer(id);
+      for (const id of [capa.id + '-encima', capa.id + '-centro', capa.id + '-borde', capa.id, capa.id + '-fondo', capa.id + '-relleno']) if (mapa.getLayer(id)) mapa.removeLayer(id);
       for (const id of [capa.id + '-centro', capa.id]) if (mapa.getSource(id)) mapa.removeSource(id);
       delete mapa.urls[capa.id];
       continue;
@@ -198,7 +198,12 @@ function sincronizar(mapa, año) {
       const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas, catastro: agregarCatastro, territorio: agregarTerritorio }[capa.tipo];
       if (!existe) agregar(mapa, capa);
       // los puntos, líneas y polígonos siempre arriba de las imágenes
-      for (const id of [capa.id + '-relleno', capa.id + '-fondo', capa.id, capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
+      for (const id of [capa.id + '-relleno', capa.id + '-fondo', capa.id, capa.id + '-encima', capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
+      // Los bordes de cada pileta son de 2026: en otros años se esconden para no confundir
+      if (capa.tipo === 'piletas') {
+        const ver = año >= PILETAS_SERIE.años[PILETAS_SERIE.años.length - 1] ? 'visible' : 'none';
+        for (const id of [capa.id, capa.id + '-encima', capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', ver);
+      }
       continue;
     }
 
@@ -311,20 +316,20 @@ function abrirFichaCatastro(p, superpuestos) {
     MT: 'Un pedido de mina que todavía se está tramitando.',
     C: 'Un cateo: un permiso para explorar y buscar minerales por un tiempo limitado.',
     CAN: 'Una cantera: extracción de rocas, áridos o sal para construcción o uso común.'
-  }[p.tipo] || 'Un derecho minero registrado en el catastro de la provincia.';
-  const partes = [seccion('Qué es', que, 'atlas'), seccionDatos('Este derecho', datos)];
-  if (superpuestos > 1) partes.push(seccion('Ojo', `En este lugar se superponen ${superpuestos} derechos mineros. Se muestra el de mayor rango.`, 'cuidado'));
+  }[p.tipo] || 'Una concesión o permiso minero registrado en el catastro de la provincia.';
+  const partes = [seccion('Qué es', que, 'atlas'), seccionDatos('Esta concesión', datos)];
+  if (superpuestos > 1) partes.push(seccion('Ojo', `En este lugar se superponen ${superpuestos} concesiones mineras. Se muestra el de mayor rango.`, 'cuidado'));
   partes.push(seccion('De dónde salen los datos', `Catastro minero de la Secretaría de Minería de Jujuy, revisado el ${CATASTRO_MINERO.resumen.revision.split('-').reverse().join('/')}.`, 'fuente'));
   abrirFicha(p.clase, partes);
 }
 
 function abrirFichaCatastroNumeros() {
   const r = CATASTRO_MINERO.resumen;
-  abrirFicha('Derechos mineros en la cuenca', [
-    seccion('Cuánto ocupan', `En la parte jujeña de la cuenca hay ${r.cantidad} derechos mineros registrados. Sin contar dos veces los que se superponen, cubren unas ${r.ha_cubiertas.toLocaleString('es-AR')} hectáreas: el ${coma(r.porcentaje, 0)} % de la cuenca.`),
+  abrirFicha('Concesiones mineras en la cuenca', [
+    seccion('Cuánto ocupan', `En la parte jujeña de la cuenca hay ${r.cantidad} concesiones y permisos mineros registrados. Sin contar dos veces los que se superponen, cubren unas ${r.ha_cubiertas.toLocaleString('es-AR')} hectáreas: el ${coma(r.porcentaje, 0)} % de la cuenca.`),
     seccion('Por tipo', r.por_tipo.map(([t, n]) => `${t}: ${n}`).join(' · ') + '.'),
     seccion('En trámite', `${r.en_tramite} de los ${r.cantidad} todavía están en trámite.`),
-    seccion('Para tener en cuenta', 'Un derecho minero no es una mina funcionando: la mayoría son permisos para explorar o pedidos. Falta la parte salteña de la cuenca.', 'cuidado'),
+    seccion('Para tener en cuenta', 'Una concesión minera no es una mina funcionando: la mayoría son permisos para explorar o pedidos. Falta la parte salteña de la cuenca.', 'cuidado'),
     seccion('De dónde salen los datos', `Catastro minero de la Secretaría de Minería de Jujuy, revisado el ${r.revision.split('-').reverse().join('/')}. Procesado por Yaku.`, 'fuente')
   ]);
 }
@@ -365,9 +370,9 @@ function abrirFichaTerritorio(p) {
     seccionDatos('El territorio', [
       ['Comunidad', p.comunidad], ['Superficie', `${Number(p.ha_mapa).toLocaleString('es-AR')} ha (según el mapa de la comunidad)`], ['Límites', p.detalle]
     ]),
-    seccion('Derechos mineros adentro', `${p.derechos} derechos mineros tocan este territorio: ${lista}. Entre todos cubren el ${p.porcentaje} % del territorio.`, 'cuidado'),
-    seccion('Para tener en cuenta', 'Un derecho minero no es una mina funcionando: es un permiso o un pedido que la provincia registró. El borde del territorio se copió del mapa de la comunidad y puede correrse unos 20 a 50 metros.'),
-    seccion('De dónde salen los datos', `Territorio: mapa de la comunidad, publicado con su autorización. Derechos mineros: catastro minero de la Secretaría de Minería de Jujuy, revisado el ${p.revision_catastro.split('-').reverse().join('/')}.`, 'fuente')
+    seccion('Concesiones mineras adentro', `${p.derechos} concesiones y permisos mineros tocan este territorio: ${lista}. Entre todos cubren el ${p.porcentaje} % del territorio.`, 'cuidado'),
+    seccion('Para tener en cuenta', 'Una concesión minera no es una mina funcionando: es un permiso o un pedido que la provincia registró. El borde del territorio se copió del mapa de la comunidad y puede correrse unos 20 a 50 metros.'),
+    seccion('De dónde salen los datos', `Territorio: mapa de la comunidad, publicado con su autorización. Concesiones mineras: catastro minero de la Secretaría de Minería de Jujuy, revisado el ${p.revision_catastro.split('-').reverse().join('/')}.`, 'fuente')
   ]);
 }
 
@@ -376,6 +381,11 @@ function agregarPiletas(mapa, capa) {
   mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
   // Relleno casi invisible: sirve para poder tocar la pileta
   mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.04 } });
+  // La pileta que está debajo del mouse se ilumina
+  mapa.addLayer({
+    id: capa.id + '-encima', type: 'fill', source: capa.id, filter: ['==', ['get', 'id'], ''],
+    paint: { 'fill-color': '#e0a82e', 'fill-opacity': 0.35 }
+  });
   mapa.addLayer({
     id: capa.id + '-borde', type: 'line', source: capa.id,
     paint: { 'line-color': '#ffffff', 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 2] }
@@ -393,8 +403,14 @@ function agregarPiletas(mapa, capa) {
     if (mapa.getLayer(capa.id + '-centro')) mapa.setFilter(capa.id + '-centro', ['==', ['get', 'id'], p.id]);
     abrirFichaPileta(p);
   });
-  mapa.on('mouseenter', capa.id, () => (mapa.getCanvas().style.cursor = 'pointer'));
-  mapa.on('mouseleave', capa.id, () => (mapa.getCanvas().style.cursor = ''));
+  mapa.on('mousemove', capa.id, (e) => {
+    mapa.getCanvas().style.cursor = 'pointer';
+    if (mapa.getLayer(capa.id + '-encima')) mapa.setFilter(capa.id + '-encima', ['==', ['get', 'id'], e.features[0].properties.id]);
+  });
+  mapa.on('mouseleave', capa.id, () => {
+    mapa.getCanvas().style.cursor = '';
+    if (mapa.getLayer(capa.id + '-encima')) mapa.setFilter(capa.id + '-encima', ['==', ['get', 'id'], '']);
+  });
 }
 
 function agregarLinea(mapa, capa) {

@@ -275,7 +275,7 @@ const CAPAS = [
   {
     id: 'catastro',
     grupo: 'mineria',
-    nombre: 'Derechos mineros (catastro)',
+    nombre: 'Concesiones mineras (catastro)',
     frase: 'Cateos, solicitudes y minas registradas en la parte jujeña de la cuenca',
     nivel: 2,
     tipo: 'catastro',
@@ -284,7 +284,7 @@ const CAPAS = [
     info: {
       que: 'Los permisos mineros que registra la provincia de Jujuy dentro de la cuenca: cateos (permisos para explorar), solicitudes de mina, minas concedidas, canteras y otros. Tocá uno para ver su ficha.',
       como: 'Son los polígonos del catastro minero oficial de Jujuy, tal como los publica la Secretaría de Minería en su visor. Yaku los cruza con el borde de la cuenca y cuenta cuánta superficie cubren, sin contar dos veces los que se superponen.',
-      leer: 'Un derecho minero no es una mina funcionando: muchos son permisos para explorar o pedidos en trámite. Pero muestran dónde hay interés minero y dónde podría haber obras, pozos o caminos nuevos.',
+      leer: 'Una concesión minera no es una mina funcionando: muchas son permisos para explorar o pedidos en trámite. Pero muestran dónde hay interés minero y dónde podría haber obras, pozos o caminos nuevos.',
       cuidado: 'Solo cubre la parte jujeña de la cuenca: falta el catastro de Salta. Del titular se muestra solo el nombre de las empresas y organismos; cuando es una persona dice «Persona» y cuando es una comunidad, «Comunidad aborigen». La superficie de la ficha es la declarada en el registro.',
       fuente: 'Catastro minero de la Secretaría de Minería de Jujuy (visor oficial, mineriajujuy.gob.ar/visor-catastro). Procesado por Yaku.'
     }
@@ -293,7 +293,7 @@ const CAPAS = [
     id: 'piletas_una',
     grupo: 'mineria',
     nombre: 'Cada pileta (tocala)',
-    frase: 'Las piletas de 2026 una por una: tamaño, agua que evapora y litio estimado',
+    frase: 'Las piletas de 2026 una por una: tamaño, agua que evapora y litio estimado. Los bordes se ven solo en 2026.',
     nivel: 3,
     tipo: 'piletas',
     datos: PILETAS_CADA_UNA, // viene de datos/piletas_cada_una.js
@@ -360,8 +360,8 @@ const CAPAS = [
     leyenda: { colores: [['#E0A82E', 'Territorio comunitario (tocá el borde)']] },
     info: {
       que: 'Los territorios de las comunidades que decidieron mostrarlos. Por ahora: Santuario de Tres Pozos (departamento Cochinoca).',
-      como: 'El borde se copió del mapa de la comunidad (mapa rectificado según los límites entre provincias, entre departamentos y el río de las Burras). Ese mapa se ubicó con las líneas de su grilla y con los derechos mineros que tiene dibujados. La superficie que da Yaku difiere menos del 1 % de la del mapa.',
-      leer: 'Prendé también los derechos mineros para ver cuánto del territorio está pedido o concedido.',
+      como: 'El borde se copió del mapa de la comunidad (mapa rectificado según los límites entre provincias, entre departamentos y el río de las Burras). Ese mapa se ubicó con las líneas de su grilla y con las concesiones mineras que tiene dibujadas. La superficie que da Yaku difiere menos del 1 % de la del mapa.',
+      leer: 'Prendé también las concesiones mineras para ver cuánto del territorio está pedido o concedido.',
       cuidado: 'Es una copia de un mapa, no una mensura: el borde puede correrse unos 20 a 50 metros. Los territorios son de las comunidades: solo se muestran con su autorización.',
       fuente: 'Mapa del territorio de la comunidad Santuario de Tres Pozos. Publicado con autorización (diciembre de 2026).'
     }

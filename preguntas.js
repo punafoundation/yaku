@@ -102,7 +102,7 @@ const PREGUNTAS = [
     icono: 'nuevo',
     opciones: [
       {
-        nombre: 'Derechos mineros',
+        nombre: 'Concesiones mineras',
         texto: 'Los permisos mineros que registra Jujuy dentro de la cuenca. Rojo: minas concedidas. Amarillo: pedidos de mina. Celeste: cateos (para explorar). Verde: canteras. Tocá uno para ver su ficha.',
         capas: ['sentinel', 'catastro', 'cuenca'],
         lugar: 'cuenca',
@@ -110,32 +110,24 @@ const PREGUNTAS = [
       },
       {
         nombre: 'Territorio comunitario',
-        texto: 'El territorio de Santuario de Tres Pozos (línea dorada) y los derechos mineros que caen adentro. Tocá «Ver los números» para saber cuánto está pedido o concedido.',
+        texto: 'El territorio de Santuario de Tres Pozos (línea dorada) y las concesiones mineras que caen adentro. Tocá «Ver los números» para saber cuánto está pedido o concedido.',
         capas: ['sentinel', 'catastro', 'territorios', 'cuenca'],
         lugar: 'tres_pozos',
         ficha: 'territorio'
       },
       {
         nombre: 'Piletas de litio',
-        texto: 'Las piletas de Olaroz y Cauchari–Olaroz, en el borde oeste de la cuenca. Abrí «Línea de tiempo» y mové el año para ver cómo crecieron desde 2013.',
-        capas: ['piletas'],
+        texto: 'Tocá cualquier pileta: te dice cuánto mide, cuánta agua se evapora por año y cuánto litio tendría. «Ver los números» muestra todas juntas, año por año.',
+        capas: ['piletas', 'piletas_una'],
         lugar: [-66.75, -23.6],
-        zoom: 12,
+        zoom: 12.5,
         año: 2026,
         ficha: 'piletas'
       },
       {
-        nombre: 'Tocá una pileta',
-        texto: 'Tocá cualquier pileta para ver cuánto mide, cuánta agua se evapora por año y cuánto litio tendría, más o menos.',
-        capas: ['piletas', 'piletas_una'],
-        lugar: [-66.75, -23.6],
-        zoom: 12.5,
-        año: 2026
-      },
-      {
         nombre: 'Piletas: antes y después',
-        texto: 'A la izquierda, 2013: recién aparecía la primera pileta de Olaroz. A la derecha, 2026. Mové la línea blanca para comparar.',
-        capas: ['piletas'],
+        texto: 'A la izquierda, 2013: recién aparecía la primera pileta de Olaroz. A la derecha, 2026: ahí podés tocar cada pileta. Mové la línea blanca para comparar.',
+        capas: ['piletas', 'piletas_una'],
         lugar: [-66.75, -23.6],
         zoom: 12,
         comparar: [2013, 2026],
