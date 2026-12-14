@@ -347,8 +347,8 @@ const CAPAS = [
     nivel: 2,
     tipo: 'linea',
     datos: CUENCA, // viene de datos/cuenca.js
-    color: '#ffffff',
-    leyenda: { colores: [['#ffffff', 'Límite de la cuenca (línea punteada)']] },
+    color: '#c05cf0', // violeta: se distingue de los límites de provincias y países
+    leyenda: { colores: [['#c05cf0', 'Límite de la cuenca (línea punteada violeta)']] },
     info: {
       que: 'La línea marca la divisoria de aguas: la lluvia que cae adentro escurre hacia la Laguna de Guayatayoc y Salinas Grandes. La cuenca ocupa unos 17.500 km².',
       leer: 'Todo lo que pasa adentro de la línea (perforaciones, uso del agua, caminos) puede afectar el agua de la laguna, la salina y las vegas.',

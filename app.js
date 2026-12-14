@@ -420,9 +420,14 @@ function agregarPiletas(mapa, capa) {
 
 function agregarLinea(mapa, capa) {
   mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  // Sombra oscura debajo: separa la línea del fondo y de los límites de provincias y países
+  mapa.addLayer({
+    id: capa.id + '-fondo', type: 'line', source: capa.id,
+    paint: { 'line-color': '#1c0b26', 'line-opacity': 0.55, 'line-width': 6 }
+  });
   mapa.addLayer({
     id: capa.id, type: 'line', source: capa.id,
-    paint: { 'line-color': capa.color || '#ffffff', 'line-width': 2.5, 'line-dasharray': [3, 2] }
+    paint: { 'line-color': capa.color || '#ffffff', 'line-width': 3.5, 'line-dasharray': [3, 2] }
   });
 }
 
@@ -556,6 +561,7 @@ function armarTarjeta() {
         const li = el('li');
         const muestra = el('span', 'muestra' + (capa.tipo === 'puntos' ? ' punto' : capa.tipo === 'linea' ? ' trazo' : ''));
         muestra.style.background = color;
+        if (capa.tipo === 'linea') muestra.style.borderTopColor = color; // la línea punteada, con su color
         li.append(muestra, texto);
         ul.append(li);
       }
