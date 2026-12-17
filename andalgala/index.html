@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Yaku · Andalgalá · Ojos del Territorio</title>
+  <meta name="description" content="Observatorio ambiental de Yaku: cuencas de Andalgalá (Catamarca)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;800&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="../estilos.css">
+</head>
+<body>
+
+  <!-- Barra de arriba -->
+  <header class="barra">
+    <div class="marca">
+      <span class="logo">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="58" fill="#EAF2FA"/>
+          <g fill="none" stroke="#0B4F8A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M44 41 Q60 31 76 41"/>
+            <path d="M32 59 Q60 37 88 59 Q60 81 32 59 Z" fill="#FFFFFF"/>
+            <path d="M20 59 H32 M88 59 H100"/>
+            <path d="M43 80 q4.5 -5 9 0 t9 0 t9 0 t9 0" stroke-width="4"/>
+            <path d="M50 90 q4.5 -5 9 0 t9 0 t4 0" stroke-width="4"/>
+          </g>
+          <circle cx="60" cy="59" r="9.5" fill="#E0A82E"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Yaku</h1>
+        <p>Ojos del territorio</p>
+      </div>
+    </div>
+    <div class="botones-barra">
+    <button class="boton-recorrido" id="boton-recorrido">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+      Recorrido
+    </button>
+    <button class="boton-capas" id="abrir-capas" aria-controls="panel" aria-expanded="false" aria-label="Sobre Yaku">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg>
+      <span class="solo-grande">Sobre Yaku</span>
+    </button>
+    </div>
+  </header>
+
+  <!-- Las 4 preguntas (se arman desde preguntas.js) -->
+  <nav class="preguntas" id="preguntas" aria-label="Preguntas"></nav>
+
+  <!-- Panel de capas -->
+  <aside class="panel" id="panel" aria-label="Sobre Yaku">
+    <div class="panel-cabeza">
+      <h2>Sobre Yaku</h2>
+      <button class="cerrar" id="cerrar-capas" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <button class="boton-resumen" id="boton-resumen">
+      <b>Lo que muestran los datos de la cuenca</b>
+      <span>Agua, vegas y lluvia en un resumen</span>
+    </button>
+    <div class="fondo-elegir" role="group" aria-label="Mapa de fondo">
+      <span>Fondo:</span>
+      <button data-fondo="satelite" class="activo">Satélite</button>
+      <button data-fondo="mapa">Mapa</button>
+    </div>
+    <div id="lista-capas" hidden></div>
+    <button class="boton-acerca" id="boton-acerca">Acerca de Yaku</button>
+  </aside>
+
+  <!-- Mapa -->
+  <main class="mapas" id="mapas">
+    <div id="mapa" class="mapa"></div>
+    <div id="mapa-b" class="mapa mapa-b" hidden></div>
+    <div class="comparar-linea" id="comparar-linea" hidden>
+      <span class="etiqueta-ano izq" id="etiqueta-a"></span>
+      <button class="comparar-manija" id="comparar-manija" aria-label="Mover para comparar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 3 12l6 6M15 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="etiqueta-ano der" id="etiqueta-b"></span>
+    </div>
+
+    <!-- Pantalla de inicio: elegir una pregunta -->
+    <section class="portada" id="portada" aria-labelledby="portada-titulo">
+      <div class="portada-caja">
+        <h2 id="portada-titulo">¿Qué querés saber?</h2>
+        <p>Elegí una pregunta. Yaku te muestra el mapa que la responde.</p>
+        <div class="portada-botones" id="portada-botones"></div>
+        <div class="portada-pie">
+          <button id="portada-recorrido">Ver el recorrido guiado</button>
+          <button id="portada-cerrar">Ir al mapa</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Respuesta: la pregunta elegida y sus formas de mirarla -->
+    <section class="respuesta" id="respuesta" aria-live="polite" hidden>
+      <div class="respuesta-cabeza">
+        <h2 id="respuesta-titulo"></h2>
+        <button class="plegar" id="respuesta-plegar" aria-expanded="true" aria-label="Ocultar el texto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="cerrar chico" id="respuesta-cerrar" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="respuesta-opciones" id="respuesta-opciones" role="group" aria-label="Formas de mirar"></div>
+      <p id="respuesta-texto"></p>
+      <div class="respuesta-acciones">
+        <button class="boton-tiempo" id="respuesta-tiempo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Línea de tiempo</span></button>
+        <button class="boton-numeros" id="respuesta-numeros" hidden>Ver los números</button>
+      </div>
+    </section>
+
+    <!-- Celular: botón para abrir la línea de tiempo sin ocupar el mapa -->
+    <button class="chip-tiempo" id="chip-tiempo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span id="chip-tiempo-texto">Línea de tiempo</span></button>
+
+
+    <!-- Recorrido guiado -->
+    <section class="recorrido" id="recorrido" aria-live="polite" hidden>
+      <div class="recorrido-cabeza">
+        <span id="paso-numero"></span>
+        <span class="cabeza-botones">
+        <button class="plegar" id="paso-plegar" aria-expanded="true" aria-label="Ocultar el texto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="cerrar" id="paso-cerrar" aria-label="Salir del recorrido">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+        </span>
+      </div>
+      <h2 id="paso-titulo"></h2>
+      <p id="paso-texto"></p>
+      <div class="recorrido-botones">
+        <button id="paso-anterior">Anterior</button>
+        <button id="paso-siguiente" class="principal">Siguiente</button>
+      </div>
+    </section>
+
+    <!-- Tarjeta: qué estoy viendo -->
+    <section class="tarjeta" id="tarjeta" aria-live="polite"></section>
+  </main>
+
+  <!-- Línea de tiempo -->
+  <footer class="tiempo" id="tiempo">
+    <button class="tiempo-ocultar" id="tiempo-ocultar" aria-label="Ocultar la línea de tiempo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="tiempo-fila">
+      <button class="play" id="play" aria-label="Ver los años uno tras otro">
+        <svg viewBox="0 0 24 24" class="i-play" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24" class="i-pausa" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+      </button>
+      <div class="deslizador">
+        <label for="ano" class="ano-grande" id="ano-texto">2025</label>
+        <input type="range" id="ano" min="2001" max="2026" step="1" value="2025">
+        <div class="extremos"><span id="ano-min"></span><span id="ano-max"></span></div>
+      </div>
+    </div>
+    <div class="tiempo-fila botones">
+      <div class="estacion" role="group" aria-label="Época del año" id="estacion">
+        <button data-estacion="lluvias" class="activo">Lluvias</button>
+        <button data-estacion="seca">Seca</button>
+      </div>
+      <button class="boton-comparar" id="boton-comparar" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4 6h6v12H4zM14 6h6v12h-6z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+        Antes y ahora
+      </button>
+    </div>
+    <div class="comparar-elegir" id="comparar-elegir" hidden>
+      <label>Antes <select id="ano-a"></select></label>
+      <label>Ahora <select id="ano-b"></select></label>
+    </div>
+    <p class="sin-tiempo" id="sin-tiempo" hidden>Las capas prendidas no cambian con los años. Por ahora las capas de Andalgalá no cambian con los años.</p>
+  </footer>
+
+  <!-- Ficha: "¿Qué muestra?" y puntos -->
+  <dialog class="ficha" id="ficha" aria-labelledby="ficha-titulo">
+    <div class="ficha-cabeza">
+      <h2 id="ficha-titulo"></h2>
+      <button class="cerrar" id="cerrar-ficha" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div id="ficha-cuerpo"></div>
+  </dialog>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <!-- La cuenca de esta página y el buscador de cuencas (van primero: un enlace ?territorio= salta enseguida) -->
+  <script src="observatorio.js"></script>
+  <script src="../observatorios.js"></script>
+  <script src="../buscador.js"></script>
+  <script src="datos/base.js"></script>
+  <script src="capas.js"></script>
+  <script src="recorrido.js"></script>
+  <script src="preguntas.js"></script>
+  <script src="../app.js"></script>
+</body>
+</html>

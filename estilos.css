@@ -474,3 +474,78 @@ body.ver-tiempo .chip-tiempo { display: none; }
 .historia-nota { font-size: 0.9rem; color: #555; margin-top: 0.2rem; }
 .recorrido-piletas { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0; }
 .recorrido-piletas .boton-secundario:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------- Buscador de cuencas (portada) y cuenca actual (barra) — 17/12/2026 ---------- */
+.buscador { display: grid; gap: 8px; margin: 0 0 18px; padding-bottom: 16px; border-bottom: 1px solid var(--linea); }
+.buscador-etiqueta { font-size: .8rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); }
+.buscador-envoltura { position: relative; }
+.buscador-campo {
+  width: 100%; min-height: 48px; padding: 0 16px; font: inherit; font-size: 1.05rem; color: var(--tinta);
+  border: 2px solid var(--linea); border-radius: 999px; background: var(--hoja);
+}
+.buscador-campo:focus { border-color: var(--agua); outline: none; box-shadow: 0 0 0 3px var(--agua-claro); }
+.buscador-lista {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 2; margin: 0; padding: 6px; list-style: none;
+  background: var(--hoja); border: 1px solid var(--linea); border-radius: 14px; box-shadow: var(--sombra);
+}
+.buscador-opcion { display: grid; gap: 1px; min-height: 44px; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+.buscador-opcion b { color: var(--agua); }
+.buscador-opcion span { font-size: .9rem; color: var(--suave); }
+.buscador-opcion:hover, .buscador-opcion[aria-selected="true"] { background: var(--agua-claro); }
+.buscador-aviso { margin: 0; font-size: .98rem; color: var(--tinta); }
+.buscador-botones { display: grid; gap: 8px; }
+@media (min-width: 560px) { .buscador-botones { grid-template-columns: 1fr 1fr; } }
+.boton-cuenca {
+  display: grid; align-content: center; gap: 2px; min-height: 64px; padding: 10px 14px; text-align: left;
+  border: 2px solid var(--linea); border-radius: 16px; background: var(--hoja);
+}
+.boton-cuenca b { font-size: 1.05rem; color: var(--agua); line-height: 1.2; }
+.boton-cuenca > span { font-size: .9rem; color: var(--suave); }
+.boton-cuenca:hover { border-color: var(--agua); }
+.boton-cuenca[aria-current="true"] { border-color: var(--agua); background: var(--agua-claro); }
+.boton-cuenca .etiqueta-aca, .etiqueta-borrador {
+  justify-self: start; margin-top: 2px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700;
+}
+.boton-cuenca .etiqueta-aca { background: var(--agua); color: #fff; }
+.etiqueta-borrador { background: #fff3d6; color: #7a5300; border: 1px solid var(--oro); }
+.buscador-opcion .etiqueta-borrador { justify-self: start; }
+
+.cuenca-actual {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; margin-right: auto; padding: 0 14px;
+  border: 1px solid var(--linea); border-radius: 999px; background: var(--agua-claro); color: var(--agua); font-weight: 700;
+}
+.cuenca-actual svg { width: 18px; height: 18px; }
+.cuenca-actual .cuenca-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuenca-actual .cuenca-cambiar { flex: none; font-weight: 500; font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+  .cuenca-actual { padding: 0 10px; gap: 4px; font-size: .9rem; }
+  .cuenca-actual .cuenca-cambiar { display: none; }
+  .cuenca-actual::after { content: ""; width: 0; height: 0; border: 5px solid transparent; border-top-color: currentColor; margin-top: 5px; flex: none; }
+}
+/* En el celular angosto: solo el símbolo de Yaku (el manual lo permite debajo de 120 px) y el recorrido como ícono */
+@media (max-width: 480px) {
+  .barra { gap: 8px; padding: 0 10px; }
+  .marca h1, .marca p { display: none; }
+  .boton-recorrido { width: 44px; padding: 0 !important; justify-content: center; font-size: 0; gap: 0; }
+}
+
+/* Aviso cuando el navegador no puede dibujar el mapa */
+.aviso-sin-mapa { display: grid; gap: 8px; }
+.aviso-sin-mapa h2 { font-size: 1.35rem; }
+.aviso-sin-mapa p { margin: 0; font-size: 1.05rem; }
+
+/* Portada en dos pasos (pedido de Victoria, 17/12/2026): primero el territorio, después las preguntas */
+.buscador-titulo { margin: 0; font-size: 1.6rem; color: var(--agua); }
+.buscador-frase { margin: 0 0 6px; font-size: 1.05rem; color: var(--suave); }
+.portada.eligiendo .portada-caja > :not(.buscador) { display: none; }
+.portada.eligiendo .buscador { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.portada:not(.eligiendo) .buscador-eleccion { display: none; }
+.buscador-eleccion { display: grid; gap: 8px; }
+.buscador-volver { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 1rem; }
+.buscador-volver span { color: var(--suave); }
+.buscador-volver b { color: var(--agua); }
+.buscador-cambiar {
+  min-height: 44px; padding: 0 16px; margin-left: auto; border-radius: 999px; font-weight: 700;
+  border: 1px solid var(--linea); background: var(--hoja); color: var(--agua);
+}
+.portada.eligiendo .portada-caja > .aviso-sin-mapa { display: grid; margin-top: 18px; }

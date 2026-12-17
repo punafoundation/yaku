@@ -3,16 +3,21 @@
 // Este archivo hace funcionar el mapa. Las capas se definen en capas.js.
 // =====================================================================
 
-// Zona: la cuenca de Salinas Grandes y Laguna de Guayatayoc completa (límite de HydroSHEDS en datos/cuenca.js)
-// [oeste, sur, este, norte]
-const ZONA = [-66.7, -24.6, -65.25, -22.2];
+// Cada cuenca (observatorio) tiene su página y su archivo observatorio.js con OBSERVATORIO:
+// nombre, zona, región, lugares e inicio. Si falta, se usan los valores de Salinas Grandes.
+const OBS = window.OBSERVATORIO || {};
+// Zona: la cuenca completa [oeste, sur, este, norte]
+const ZONA = OBS.zona || [-66.7, -24.6, -65.25, -22.2];
 let fichaNumeros = null; // qué abre «Ver los números» en la opción elegida
-const JUJUY = [-67.25, -24.65, -64.15, -21.75]; // toda la provincia (glaciares y catastro minero)
+// Región: hasta dónde deja moverse el mapa (en Salinas Grandes, toda Jujuy: glaciares y catastro minero)
+const REGION = OBS.region || [-67.25, -24.65, -64.15, -21.75];
+// Centro de un lugar con nombre ('guayatayoc', 'salinas', ...): primero los del observatorio
+const centroDe = (lugar) => (OBS.lugares && OBS.lugares[lugar]) || (typeof HALLAZGOS !== 'undefined' && HALLAZGOS.lugares[lugar]);
 
 // Estado de la página: qué está prendido y qué año se mira
 const estado = {
-  prendidas: new Set(['sentinel', 'agua_cambio', 'cuenca']),
-  año: 2025,
+  prendidas: new Set((OBS.inicio && OBS.inicio.capas) || ['sentinel', 'agua_cambio', 'cuenca']),
+  año: (OBS.inicio && OBS.inicio.año) || 2025,
   estacion: 'lluvias',
   fondo: 'satelite',
   comparando: false,
@@ -140,7 +145,7 @@ function crearMapa(contenedor) {
     style: estiloBase(),
     bounds: ZONA,
     maxZoom: LOCAL ? 14 : 16,
-    maxBounds: LOCAL ? [[JUJUY[0] - 2.5, JUJUY[1] - 1], [JUJUY[2] + 2.5, JUJUY[3] + 1]] : undefined,
+    maxBounds: LOCAL ? [[REGION[0] - 2.5, REGION[1] - 1], [REGION[2] + 2.5, REGION[3] + 1]] : undefined,
     attributionControl: {
       compact: true,
       // Las imágenes guardadas no traen sus créditos: se escriben acá
@@ -253,7 +258,7 @@ function sincronizarZonas(mapa, capa, año, prendida) {
 // Fondo gris y oscuro cuando una capa lo pide (por ejemplo, «Dónde están las vegas»)
 function apagarFondo(mapa) {
   const apagar = [...estado.prendidas].some((id) => { const c = capaPorId(id); return c && c.apagaFondo; });
-  const zonas = (capaPorId('sentinel').zonas || []).map((_, k) => (k === 0 ? 'sentinel' : `sentinel-z${k}`));
+  const zonas = ((capaPorId('sentinel') || {}).zonas || []).map((_, k) => (k === 0 ? 'sentinel' : `sentinel-z${k}`));
   for (const id of [...new Set(['sentinel', ...zonas]), 'fondo-satelite']) {
     if (!mapa.getLayer(id)) continue;
     mapa.setPaintProperty(id, 'raster-saturation', apagar ? -1 : 0);
@@ -423,12 +428,12 @@ function agregarLinea(mapa, capa) {
   // Sombra oscura debajo: separa la línea del fondo y de los límites de provincias y países
   mapa.addLayer({
     id: capa.id + '-fondo', type: 'line', source: capa.id,
-    paint: { 'line-color': '#1c0b26', 'line-opacity': 0.55, 'line-width': 6 }
+    paint: { 'line-color': capa.sombra || '#1c0b26', 'line-opacity': 0.55, 'line-width': capa.ancho ? ['+', capa.ancho, 2.5] : 6 }
   });
-  mapa.addLayer({
-    id: capa.id, type: 'line', source: capa.id,
-    paint: { 'line-color': capa.color || '#ffffff', 'line-width': 3.5, 'line-dasharray': [3, 2] }
-  });
+  // trazo: 'continuo' para ríos; si no, punteada (límites)
+  const pintura = { 'line-color': capa.color || '#ffffff', 'line-width': capa.ancho || 3.5 };
+  if (capa.trazo !== 'continuo') pintura['line-dasharray'] = [3, 2];
+  mapa.addLayer({ id: capa.id, type: 'line', source: capa.id, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: pintura });
 }
 
 function agregarPuntos(mapa, capa) {
@@ -859,15 +864,18 @@ function abrirFichaCapa(capa) {
 
 function abrirFichaGlaciar(p) {
   const escombros = String(p.tipo).startsWith('Glaciar de escombros');
-  const donde = p.depto ? ` Departamento: ${p.depto}.` + (p.en_cuenca === true || p.en_cuenca === 'true' ? ' Está dentro de la cuenca de Salinas Grandes y Guayatayoc.' : p.subcuenca ? ` Cuenca: ${p.subcuenca}.` : '') : '';
+  const donde = p.depto ? ` Departamento: ${p.depto}.` + (p.en_cuenca === true || p.en_cuenca === 'true' ? ' Está dentro de la cuenca de Salinas Grandes y Guayatayoc.' : p.subcuenca ? ` Cuenca: ${p.subcuenca}.` : '')
+    : p.subcuenca ? ` Subcuenca del inventario: ${p.subcuenca} (${p.provincia}).` : '';
   const alturas = p.alt_min && p.alt_max ? `, entre los ${Number(p.alt_min).toLocaleString('es-AR')} y los ${Number(p.alt_max).toLocaleString('es-AR')} metros de altura` : '';
   abrirFicha(p.tipo, [
     seccion('Qué es', escombros
       ? 'Hielo cubierto por roca y sedimentos que se mueve muy despacio cuesta abajo. Guarda agua y la va soltando de a poco, sobre todo en la época seca.'
       : 'Hielo o nieve que dura de un año a otro. Guarda agua y la va soltando de a poco, sobre todo en la época seca.', 'atlas'),
     seccion('Este glaciar', `Ocupa unas ${coma(p.km2 * 100, 1)} hectáreas${alturas}. Mapeado con una imagen de ${p.fecha}.${donde}`),
-    seccion('Protección', 'Los glaciares y el ambiente periglacial están protegidos por la Ley de Glaciares (26.639).', 'cuidado'),
-    seccion('De dónde salen los datos', 'Inventario Nacional de Glaciares, actualización 2024 (IANIGLA-CONICET).', 'fuente')
+    seccion('Protección', OBS.textoProteccionGlaciares || 'Los glaciares y el ambiente periglacial están protegidos por la Ley de Glaciares (26.639).', 'cuidado'),
+    seccion('De dónde salen los datos', p.inventario === 'ING 1'
+      ? 'Inventario Nacional de Glaciares, primer inventario (IANIGLA-CONICET).'
+      : 'Inventario Nacional de Glaciares, actualización 2024 (IANIGLA-CONICET).', 'fuente')
   ]);
 }
 
@@ -1702,7 +1710,7 @@ function irAPaso(i) {
     : { top: 20, bottom: 20, left: tarjeta.offsetWidth + 24, right: 20 };
   const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lugar = valorDe(paso.lugar);
-  const centro = Array.isArray(lugar) ? lugar : lugar !== 'cuenca' && HALLAZGOS.lugares[lugar];
+  const centro = Array.isArray(lugar) ? lugar : lugar !== 'cuenca' && centroDe(lugar);
   if (centro) mapaA.flyTo({ center: centro, zoom: paso.zoom || 10, padding: margen, duration: suave ? 1800 : 0, essential: true });
   else mapaA.fitBounds(ZONA, { padding: margen, duration: suave ? 1800 : 0 });
 }
@@ -1736,7 +1744,9 @@ function armarRecorrido() {
     if (estado.paso === RECORRIDO.length - 1) abrirRecorrido(false);
     else irAPaso(estado.paso + 1);
   });
-  $('boton-resumen').addEventListener('click', abrirResumen);
+  // El resumen de datos existe solo donde hay hallazgos calculados (por ahora, Salinas Grandes)
+  if (typeof HALLAZGOS === 'undefined') $('boton-resumen').hidden = true;
+  else $('boton-resumen').addEventListener('click', abrirResumen);
   $('boton-acerca').addEventListener('click', abrirAcerca);
 }
 
@@ -1766,10 +1776,10 @@ function marcarPregunta(id) {
 
 function volarA(lugar, zoom) {
   const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (lugar === 'tres_pozos') return mapaA.fitBounds(limitesDe(TERRITORIOS), { padding: 40, duration: suave ? 1600 : 0 });
-  const centro = Array.isArray(lugar) ? lugar : lugar && lugar !== 'cuenca' && HALLAZGOS.lugares[lugar];
+  if (lugar === 'tres_pozos' && typeof TERRITORIOS !== 'undefined') return mapaA.fitBounds(limitesDe(TERRITORIOS), { padding: 40, duration: suave ? 1600 : 0 });
+  const centro = Array.isArray(lugar) ? lugar : lugar && lugar !== 'cuenca' && centroDe(lugar);
   if (centro) mapaA.flyTo({ center: centro, zoom: zoom || 10, duration: suave ? 1600 : 0, essential: true });
-  else mapaA.fitBounds(lugar === 'jujuy' ? JUJUY : ZONA, { padding: 20, duration: suave ? 1600 : 0 });
+  else mapaA.fitBounds(lugar === 'jujuy' || lugar === 'region' ? REGION : ZONA, { padding: 20, duration: suave ? 1600 : 0 });
 }
 
 function elegirPregunta(id, numeroOpcion = 0) {
@@ -1861,8 +1871,27 @@ function actualizarTodo() {
   actualizarMapas();
 }
 
+// Si el navegador no puede dibujar mapas (sin WebGL, o MapLibre no cargó), se avisa en la portada
+function avisarSinMapa(error) {
+  console.error('Yaku: no se pudo crear el mapa', error);
+  const caja = document.querySelector('.portada-caja');
+  const aviso = el('div', 'aviso-sin-mapa');
+  aviso.setAttribute('role', 'alert');
+  aviso.append(el('h2', null, 'Este navegador no puede mostrar el mapa'),
+    el('p', null, 'Yaku necesita una función del navegador para dibujar mapas (se llama WebGL) y acá no está disponible o está apagada.'),
+    el('p', null, 'Probá con otro navegador (Chrome, Firefox o Safari actualizados), o activá la «aceleración por hardware» en la configuración del navegador. En el celular, actualizá el navegador.'));
+  caja.replaceChildren(...[$('buscador')].filter(Boolean), aviso); // el buscador queda, para cambiar de cuenca
+  $('portada').hidden = false;
+}
+
 function iniciar() {
-  mapaA = crearMapa('mapa');
+  if (typeof YakuBuscador !== 'undefined') YakuBuscador.armar(); // buscador de cuencas (buscador.js): funciona aunque el mapa falle
+  try {
+    mapaA = crearMapa('mapa');
+  } catch (error) {
+    avisarSinMapa(error);
+    return;
+  }
   mapaA.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   mapaA.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'top-left');
 
