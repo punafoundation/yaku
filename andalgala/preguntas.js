@@ -1,52 +1,78 @@
 // =====================================================================
 // PREGUNTAS DE YAKU · ANDALGALÁ (borrador)
 // Mismo formato que preguntas.js de la raíz. Lugares: 'cuenca', 'proyecto', 'glaciares', 'ciudad'.
-// «¿Qué cambió en el cerro?» se suma cuando estén revisados los cambios 2023–2026.
+// vista: 'cambio' o 'tarjeta' abre las fichas de datos/fichas.js (seguimiento.js).
+// Faltan (prompt de seguimiento): «¿Qué dejó la minería?», después del 23 de diciembre.
 // =====================================================================
+
+// Rectángulo que encierra una línea (para encuadrar el camino del agua entero)
+function limitesDeLinea(fc) {
+  const pts = fc.features.flatMap((f) => f.geometry.coordinates);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+}
 
 const PREGUNTAS = [
   {
-    id: 'rios',
-    corto: 'Ríos',
-    titulo: '¿Qué ríos nacen acá y adónde van?',
-    frase: 'Las dos cuencas y el camino del agua',
-    icono: 'agua',
+    id: 'cerro',
+    corto: 'Cerro',
+    titulo: '¿Qué cambió en el cerro?',
+    frase: 'Los cambios que se ven desde el satélite, con antes y después',
+    icono: 'hielo',
     opciones: [
-      {
-        nombre: 'Las dos cuencas',
-        texto: 'La zona de Agua Rica está sobre la divisoria de dos cuencas. Violeta: el agua baja hacia Andalgalá y el Salar de Pipanaco. Naranja: hacia Campo del Arenal y el río Santa María. Tocá «?» en «Sobre Yaku» para saber de dónde salen las líneas.',
-        capas: ['cuencas', 'rios'],
-        lugar: 'cuenca'
-      },
-      {
-        nombre: 'Cerca del cerro',
-        texto: 'Los cauces que nacen en el cerro, con los glaciares. Los ríos son provisorios: están calculados con el relieve y no son la capa oficial.',
-        capas: ['cuencas', 'rios', 'glaciares_ing2'],
-        lugar: 'proyecto',
-        zoom: 10
-      }
+      { nombre: 'Los cambios', texto: '', capas: ['cambios'], vista: 'cambio' }
     ]
   },
   {
-    id: 'glaciares',
-    corto: 'Glaciares',
-    titulo: '¿Dónde están los glaciares?',
-    frase: 'Inventario Nacional de Glaciares',
-    icono: 'hielo',
+    id: 'papeles',
+    corto: 'Papeles',
+    titulo: '¿Coincide con lo que dijeron?',
+    frase: 'Lo que dijo la empresa y lo que se ve',
+    icono: 'papel',
+    opciones: [
+      { nombre: 'Las tarjetas', texto: '', capas: ['cambios'], vista: 'tarjeta' }
+    ]
+  },
+  {
+    id: 'agua',
+    corto: 'Agua',
+    titulo: '¿Por dónde baja el agua?',
+    frase: 'Del cerro a la ciudad y al salar',
+    icono: 'agua',
     opciones: [
       {
-        nombre: 'Inventario actualizado',
-        texto: 'Los glaciares de escombros del Aconquija según la actualización del inventario (imágenes de 2020). Tocá uno para ver su ficha.',
-        capas: ['glaciares_ing2', 'cuencas', 'rios'],
-        lugar: 'glaciares',
-        zoom: 12
+        nombre: 'Hacia Andalgalá',
+        texto: 'El agua que baja de la zona de Agua Rica llega a la ciudad de Andalgalá.',
+        capas: ['rios_fondo', 'tramo_arriba', 'camino_agua'],
+        encuadre: limitesDeLinea(CAMINO_AGUA),
+        fondo: FONDO_AGUA, // zona B, Sentinel-2 del 20 nov 2026, 20 m
+        // Lugares calculados en datos/agua.js. Solo dicen por dónde baja el agua.
+        paradas: [
+          { lugar: PARADAS_AGUA.nace, texto: 'Dónde nace: de la zona de las obras de Agua Rica baja el río Minas.' },
+          { lugar: PARADAS_AGUA.junta, texto: 'Cerca de acá, el río Minas se junta con el río del Candado (punto aproximado).' },
+          { lugar: PARADAS_AGUA.ciudad, texto: 'Pasa junto a la ciudad de Andalgalá.' },
+          { lugar: PARADAS_AGUA.fin, zoom: 9, texto: 'El agua sigue hacia el Salar de Pipanaco, una cuenca cerrada: de ahí no sale a ningún río.' }
+        ],
+        carteles: [
+          { lugar: PARADAS_AGUA.medio_arriba, texto: 'Tramo de arriba, aproximado', lado: 'izquierda', desdeZoom: 10 },
+          { lugar: PARADAS_AGUA.fin, texto: 'Hacia el Salar de Pipanaco', flecha: PARADAS_AGUA.rumbo_fin, lado: 'derecha' }
+        ]
       },
       {
-        nombre: 'Primer inventario',
-        texto: 'Los mismos glaciares en el primer inventario (imágenes de 2010). La diferencia entre los dos no es una medida de cuánto hielo se perdió.',
-        capas: ['glaciares_ing1', 'cuencas', 'rios'],
+        nombre: 'Hacia Campo del Arenal',
+        texto: 'El agua que cae al norte, en Campo Río Blanco, no va hacia Andalgalá: baja hacia Campo del Arenal y el río Santa María.',
+        capas: ['rios_fondo', 'camino_arenal'],
+        encuadre: limitesDeLinea(CAMINO_ARENAL),
+        carteles: [
+          { lugar: PARADAS_AGUA.fin_arenal, texto: 'Sigue hacia el río Santa María', flecha: PARADAS_AGUA.rumbo_fin_arenal, lado: 'izquierda' }
+        ]
+      },
+      {
+        nombre: 'Glaciares',
+        texto: 'Los glaciares de escombros del Aconquija, del inventario nacional (imágenes de 2020). Tocá uno para ver su ficha.',
+        capas: ['glaciares_ing2', 'cuencas', 'rios'],
         lugar: 'glaciares',
-        zoom: 12
+        zoom: 11
       }
     ]
   }
@@ -57,5 +83,6 @@ const ICONOS_PREGUNTA = {
   vega: '<path d="M4 20h16M7 20c0-5 1-8 3-11M12 20c0-6 0-9 0-13M17 20c0-5-1-8-3-11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   nuevo: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   comunidad: '<circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="9" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c0-3.5 2.5-6 5.5-6s5.5 2.5 5.5 6M13.5 20c.3-3 1.6-5 3-5 2.4 0 4.5 2 4.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  papel: '<path d="M7 3h7l4 4v14H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v4h4M10 12h5M10 16h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   hielo: '<path d="M3 19 9.5 8l3.5 6 2.5-4L21 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 11.5l1.5 1 1.5-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
 };

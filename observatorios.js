@@ -11,7 +11,7 @@
 //   donde         provincias
 //   carpeta       dónde está su página, desde la raíz del sitio ('' = la raíz)
 //   estado        'publicado' o 'borrador'. Un borrador se ve solo en la vista previa
-//                 (compu propia o enlace con ?borrador=1) hasta que Victoria lo apruebe.
+//                 (compu propia o enlace con ?borrador=1) hasta que el equipo lo apruebe.
 //   otrosNombres  lugares y nombres con los que se la puede buscar. Solo nombres públicos:
 //                 nunca sitios sagrados, arqueológicos, ojos de agua ni lugares que una comunidad no autorizó.
 // =====================================================================

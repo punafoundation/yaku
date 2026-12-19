@@ -152,7 +152,11 @@ function crearMapa(contenedor) {
       customAttribution: LOCAL ? 'Imágenes: Sentinel-2 cloudless de EOX (Copernicus), JRC Global Surface Water, NASA GIBS' : undefined
     }
   });
-  mapa.on('load', () => { mapa.arrancado = true; }); // ver sincronizar()
+  // Mientras baja el mapa, un aviso en lugar de un hueco vacío
+  const cargando = el('p', 'cargando-mapa', 'Cargando el mapa…');
+  cargando.setAttribute('role', 'status');
+  mapa.getContainer().append(cargando);
+  mapa.on('load', () => { mapa.arrancado = true; cargando.remove(); }); // ver sincronizar()
   // Créditos plegados en un botón "i" para que no tapen el mapa (se abren al tocarlo)
   mapa.once('load', () => mapa.getContainer().querySelectorAll('.maplibregl-compact-show')
     .forEach((e) => e.classList.remove('maplibregl-compact-show')));
@@ -428,7 +432,11 @@ function agregarLinea(mapa, capa) {
   // Sombra oscura debajo: separa la línea del fondo y de los límites de provincias y países
   mapa.addLayer({
     id: capa.id + '-fondo', type: 'line', source: capa.id,
-    paint: { 'line-color': capa.sombra || '#1c0b26', 'line-opacity': 0.55, 'line-width': capa.ancho ? ['+', capa.ancho, 2.5] : 6 }
+    paint: {
+      'line-color': capa.sombra || '#1c0b26', 'line-opacity': capa.sombraOpacidad ?? 0.55, 'line-width': capa.ancho ? ['+', capa.ancho, 2.5] : 6,
+      // sombraPunteada: el borde también va cortado, con los mismos largos que la línea (deja ver lo que hay debajo)
+      ...(capa.sombraPunteada && typeof capa.ancho === 'number' ? { 'line-dasharray': [3 * capa.ancho / (capa.ancho + 2.5), 2 * capa.ancho / (capa.ancho + 2.5)] } : {})
+    }
   });
   // trazo: 'continuo' para ríos; si no, punteada (límites)
   const pintura = { 'line-color': capa.color || '#ffffff', 'line-width': capa.ancho || 3.5 };
@@ -476,7 +484,7 @@ function armarPanel() {
       interruptor.addEventListener('change', () => {
         if (interruptor.checked) estado.prendidas.add(capa.id);
         else estado.prendidas.delete(capa.id);
-        marcarPregunta(null);
+        marcarPregunta(null); // también saca las paradas
         actualizarTodo();
       });
 
@@ -1771,7 +1779,120 @@ function marcarPregunta(id) {
     b.classList.toggle('activo', si);
     b.setAttribute('aria-pressed', si);
   });
-  if (!id) $('respuesta').hidden = true;
+  if (!id) { $('respuesta').hidden = true; quitarParadas(); }
+}
+
+// ---------------------------------------------------------------------
+// Paradas: números para tocar sobre una línea (por ejemplo, el camino del agua).
+// Cada opción de pregunta puede traer paradas: [{ lugar: [lng, lat], texto }].
+// Al tocar una, su frase aparece en la tarjeta de respuesta, debajo del texto.
+// ---------------------------------------------------------------------
+let paradas = [];
+let segunZoom = null; // muestra u oculta los carteles con «desdeZoom» (en la vista lejana se amontonan)
+
+function quitarParadas() {
+  for (const m of paradas) m.remove();
+  paradas = [];
+  if (segunZoom && typeof mapaA !== 'undefined' && mapaA) { mapaA.off('zoom', segunZoom); segunZoom = null; }
+  const p = document.getElementById('respuesta-parada');
+  if (p) p.hidden = true;
+  const f = document.getElementById('respuesta-foto');
+  if (f) f.hidden = true;
+  if (typeof mapaA !== 'undefined' && mapaA && mapaA.getLayer && mapaA.getLayer('fondo-opcion')) {
+    mapaA.removeLayer('fondo-opcion');
+    mapaA.removeSource('fondo-opcion');
+  }
+}
+
+// Carteles fijos (no se tocan) y, si traen «flecha», una flecha girada hacia donde sigue la línea.
+// lado: 'derecha' o 'izquierda' del punto.
+function ponerCarteles(lista) {
+  for (const c of lista || []) {
+    if (c.flecha !== undefined) {
+      const f = el('span', 'flecha-mapa');
+      f.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 20 12 15 3 20z" fill="#1f7ae0" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+      paradas.push(new maplibregl.Marker({ element: f, rotation: c.flecha, rotationAlignment: 'map' }).setLngLat(c.lugar).addTo(mapaA));
+    }
+    const derecha = c.lado !== 'izquierda';
+    const e = el('span', 'cartel-agua', c.texto);
+    if (c.desdeZoom) e.dataset.desdeZoom = c.desdeZoom;
+    paradas.push(new maplibregl.Marker({ element: e, anchor: derecha ? 'left' : 'right', offset: [derecha ? 18 : -18, 0] }).setLngLat(c.lugar).addTo(mapaA));
+  }
+  if ((lista || []).some((c) => c.desdeZoom)) {
+    segunZoom = () => {
+      const z = mapaA.getZoom();
+      document.querySelectorAll('.cartel-agua[data-desde-zoom]').forEach((e) => { e.style.visibility = z >= +e.dataset.desdeZoom ? '' : 'hidden'; });
+    };
+    mapaA.on('zoom', segunZoom);
+    segunZoom();
+  }
+}
+
+// Imagen del satélite propia de una opción (por ejemplo, la zona B del camino del agua), debajo de las líneas
+function ponerFondoOpcion(fondo) {
+  if (!fondo) return;
+  let foto = document.getElementById('respuesta-foto');
+  if (!foto) {
+    foto = el('p', 'respuesta-foto');
+    foto.id = 'respuesta-foto';
+    (document.getElementById('respuesta-parada') || $('respuesta-texto')).after(foto);
+  }
+  foto.textContent = 'Foto del satélite: ' + fondo.fecha + ' (Sentinel-2)';
+  foto.hidden = false;
+  const poner = () => {
+    if (mapaA.getLayer('fondo-opcion')) return;
+    mapaA.addSource('fondo-opcion', { type: 'image', url: fondo.url, coordinates: fondo.esquinas });
+    mapaA.addLayer({ id: 'fondo-opcion', type: 'raster', source: 'fondo-opcion' }, 'nombres');
+  };
+  if (mapaA.arrancado) poner(); else mapaA.once('load', poner);
+}
+
+function ponerParadas(lista) {
+  if (!lista || !lista.length || typeof mapaA === 'undefined' || !mapaA) return;
+  let texto = document.getElementById('respuesta-parada');
+  if (!texto) {
+    texto = el('p', 'respuesta-parada');
+    texto.id = 'respuesta-parada';
+    $('respuesta-texto').after(texto);
+  }
+  const propias = []; // solo los números (en «paradas» también están los carteles y flechas)
+  const mostrar = (i) => {
+    texto.replaceChildren(el('b', null, `Parada ${i + 1} de ${lista.length}. `), lista[i].texto);
+    propias.forEach((m, j) => {
+      const b = m.getElement();
+      b.classList.toggle('elegida', j === i);
+      b.setAttribute('aria-pressed', j === i);
+    });
+    // El mapa se acerca a la parada y la deja a la vista, debajo de la tarjeta
+    const tarjeta = $('respuesta').getBoundingClientRect(), caja = mapaA.getContainer().getBoundingClientRect();
+    const arriba = Math.max(40, Math.min(tarjeta.bottom - caja.top + 20, caja.height * 0.6));
+    const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    mapaA.easeTo({ center: lista[i].lugar, zoom: lista[i].zoom || 10.5, padding: { top: arriba, bottom: 80, left: 40, right: 40 }, duration: suave ? 1200 : 0 });
+  };
+  texto.replaceChildren('Tocá los números sobre la línea azul.');
+  texto.hidden = false;
+  lista.forEach((parada, i) => {
+    // 1 y 3 a la derecha de la línea, 2 y 4 a la izquierda: así no se pisan (o el lado que diga la parada)
+    const derecha = parada.lado ? parada.lado === 'derecha' : i % 2 === 0;
+    const b = el('button', 'parada ' + (derecha ? 'a-la-derecha' : 'a-la-izquierda'));
+    b.append(el('span', 'parada-punto'), el('span', 'parada-pata'), el('span', 'parada-numero', String(i + 1)));
+    b.type = 'button';
+    b.setAttribute('aria-label', `Parada ${i + 1}: ${parada.texto}`);
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', (e) => { e.stopPropagation(); mostrar(i); });
+    const m = new maplibregl.Marker({ element: b, anchor: derecha ? 'left' : 'right', offset: [derecha ? -6 : 6, 0] }).setLngLat(parada.lugar).addTo(mapaA);
+    propias.push(m);
+    paradas.push(m);
+  });
+}
+
+// Encuadra una línea entera, dejando libre el lugar de la tarjeta de respuesta (arriba)
+function encuadrar(limites) {
+  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  mapaA.resize(); // por si el tamaño del mapa cambió (portada, tarjetas) y el mapa todavía no se enteró
+  const tarjeta = $('respuesta').getBoundingClientRect(), caja = mapaA.getContainer().getBoundingClientRect();
+  const arriba = Math.max(40, Math.min(tarjeta.bottom - caja.top + 24, caja.height * 0.55));
+  mapaA.fitBounds(limites, { padding: { top: arriba, bottom: 80, left: 60, right: 60 }, duration: suave ? 1600 : 0 });
 }
 
 function volarA(lugar, zoom) {
@@ -1785,6 +1906,8 @@ function volarA(lugar, zoom) {
 function elegirPregunta(id, numeroOpcion = 0) {
   const pregunta = PREGUNTAS.find((p) => p.id === id);
   const opcion = pregunta.opciones[numeroOpcion];
+  const seguimiento = typeof YakuSeguimiento !== 'undefined' ? YakuSeguimiento : null; // fichas (seguimiento.js)
+  if (seguimiento) seguimiento.cerrar();
   pararPlay();
   if (!$('recorrido').hidden) abrirRecorrido(false);
   $('portada').hidden = true;
@@ -1824,7 +1947,16 @@ function elegirPregunta(id, numeroOpcion = 0) {
   // En "Antes y ahora" la tarjeta baja un poco para no tapar los años
   $('respuesta').classList.toggle('con-anos', !!opcion.comparar);
 
-  volarA(opcion.lugar, opcion.zoom);
+  // Opciones con fichas propias («vista»): la ficha ocupa el lugar de la tarjeta de respuesta y mueve el mapa
+  if (opcion.vista && seguimiento) { seguimiento.abrir(opcion.vista, 1); return; }
+  quitarParadas();
+  if (typeof mapaA !== 'undefined' && mapaA) {
+    ponerFondoOpcion(opcion.fondo);
+    ponerCarteles(opcion.carteles);
+    ponerParadas(opcion.paradas);
+  }
+  if (opcion.encuadre && typeof mapaA !== 'undefined' && mapaA) encuadrar(opcion.encuadre);
+  else volarA(opcion.lugar, opcion.zoom);
 }
 
 function armarPreguntas() {
@@ -1881,6 +2013,7 @@ function avisarSinMapa(error) {
     el('p', null, 'Yaku necesita una función del navegador para dibujar mapas (se llama WebGL) y acá no está disponible o está apagada.'),
     el('p', null, 'Probá con otro navegador (Chrome, Firefox o Safari actualizados), o activá la «aceleración por hardware» en la configuración del navegador. En el celular, actualizá el navegador.'));
   caja.replaceChildren(...[$('buscador')].filter(Boolean), aviso); // el buscador queda, para cambiar de cuenca
+  if (typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento) YakuSeguimiento.sinMapa(aviso); // las fichas se leen igual
   $('portada').hidden = false;
 }
 
@@ -1905,6 +2038,8 @@ function iniciar() {
   $('ficha').addEventListener('click', (e) => { if (e.target === $('ficha')) $('ficha').close(); });
 
   actualizarTodo();
+  // Enlace directo a una ficha (?cambio=1, ?tarjeta=1)
+  if (typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento) YakuSeguimiento.desdeEnlace();
 }
 
 iniciar();

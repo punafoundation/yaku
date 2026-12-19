@@ -5,6 +5,7 @@
 // =====================================================================
 
 const GRUPOS = [
+  { id: 'cerro', nombre: 'Cambios en el cerro' },
   { id: 'agua', nombre: 'Ríos y cuencas' },
   { id: 'hielo', nombre: 'Glaciares' }
 ];
@@ -14,6 +15,31 @@ const km2Texto = (n) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const conPunto = (n) => n.toLocaleString('es-AR');
 
 const CAPAS = [
+  // ------------------------------------------------------------ CAMBIOS EN EL CERRO
+  {
+    id: 'cambios',
+    grupo: 'cerro',
+    nombre: 'Cambios vistos 2023–2026',
+    frase: 'Huellas y explanadas que aparecieron (trazo aproximado)',
+    nivel: 2,
+    tipo: 'linea',
+    // Línea fina y punteada, para no tapar la huella real de la foto
+    datos: CAMBIOS_GEO, // datos/cambios.js (herramientas/procesar_andalgala_cambios.py)
+    color: '#ff2bd6', // fucsia: no se usa para otra cosa en Andalgalá
+    sombra: '#ffffff', // borde blanco
+    sombraOpacidad: 1,
+    sombraPunteada: true,
+    ancho: 2,
+    leyenda: { colores: [['#ff2bd6', 'Cambio visto en la imagen (trazo aproximado; las áreas, como recuadro)']] },
+    info: {
+      que: 'Huellas, explanadas y obras que no estaban en noviembre de 2023 y se ven en 2026.',
+      como: 'Comparamos imágenes del satélite Sentinel-2, que ve detalles de unos 10 metros, de noviembre de 2023 a noviembre de 2026.',
+      leer: 'Cada número abre su ficha: qué se ve, qué dicen los papeles y qué falta confirmar.',
+      cuidado: 'El trazo es aproximado y nadie lo verificó todavía en el terreno. Un camino de menos de 10 metros puede no verse: que no haya marca no quiere decir que no haya obras.',
+      fuente: 'Sentinel-2 (Copernicus). Contiene datos Copernicus Sentinel modificados (2023–2026). Trazado a mano por Fundación Puna.'
+    }
+  },
+
   // ------------------------------------------------------------ RÍOS Y CUENCAS
   {
     id: 'cuencas',
@@ -51,8 +77,88 @@ const CAPAS = [
       como: 'Están calculados por computadora con un modelo del relieve: el agua baja siempre por el camino más empinado. No es un mapa medido en el terreno.',
       leer: 'Seguí una línea cuesta abajo para ver adónde llega el agua de un lugar. El grosor dice cuánta superficie junta ese cauce.',
       cuidado: 'Es una capa provisoria y no oficial: el relieve que usa tiene cuadros de unos 90 metros, así que el cauce puede correrse varios cientos de metros, sobre todo en el llano. No trae los nombres de los ríos y muchos cauces solo llevan agua algunos meses. Se va a reemplazar por la capa oficial del Instituto Geográfico Nacional, que no respondió el 17/12/2026.',
-      fuente: `HydroRIVERS v1.0 (WWF, HydroSHEDS; Lehner y Grill, 2013), en Google Earth Engine (descargado el ${RIOS_ANDALGALA.fecha.split('-').reverse().join('/')}).`
+      fuente: `HydroSHEDS (WWF; Lehner y Grill, 2013), en Google Earth Engine (descargado el ${RIOS_ANDALGALA.fecha.split('-').reverse().join('/')}).`
     }
+  },
+
+  // El camino del agua para «¿Por dónde baja el agua?» (datos/agua.js, herramientas/procesar_andalgala_agua.py)
+  {
+    id: 'camino_agua',
+    grupo: 'agua',
+    nombre: 'El camino del agua hasta Andalgalá',
+    frase: 'De la zona de Agua Rica a la ciudad y al Salar de Pipanaco',
+    nivel: 3,
+    tipo: 'linea',
+    trazo: 'continuo',
+    datos: CAMINO_AGUA,
+    color: '#1f7ae0',
+    sombra: '#ffffff',
+    sombraOpacidad: 0.9,
+    ancho: 6,
+    leyenda: { colores: [['#1f7ae0', 'Camino del agua calculado con el relieve (aproximado, no oficial)']] },
+    info: {
+      que: 'El camino que sigue el agua que baja de la zona de Agua Rica: el río Minas, el río del Candado y el río Andalgalá, que pasa por la ciudad y sigue hacia el Salar de Pipanaco. Según el informe de la empresa (2026, hoja 638), el río Minas es afluente del río Candado y después del río Blanco, «que abastece a Andalgalá».',
+      como: 'Es el mismo cauce de la capa de ríos, seguido tramo por tramo cuesta abajo. Está calculado con el relieve, no medido en el terreno.',
+      leer: 'La línea muestra solo por dónde baja el agua. No dice nada sobre si el agua está limpia o sucia.',
+      cuidado: 'Empieza donde el cauce ya junta agua de unos 90 km². Más arriba, el tramo punteado se calculó aparte, con un modelo de elevación. Puede correrse varios cientos de metros. La línea se corta donde termina el cálculo, antes de llegar al salar. Muchos meses el río no lleva agua tan lejos.',
+      fuente: `Calculado a partir de HydroSHEDS (WWF; Lehner y Grill, 2013), descargado el ${RIOS_ANDALGALA.fecha.split('-').reverse().join('/')}.`
+    }
+  },
+  {
+    id: 'camino_arenal',
+    grupo: 'agua',
+    nombre: 'El camino del agua hacia Campo del Arenal',
+    frase: 'De Campo Río Blanco hacia el norte',
+    nivel: 3,
+    tipo: 'linea',
+    trazo: 'continuo',
+    datos: CAMINO_ARENAL,
+    color: '#1f7ae0',
+    sombra: '#ffffff',
+    sombraOpacidad: 0.9,
+    ancho: 6,
+    leyenda: { colores: [['#1f7ae0', 'Camino del agua calculado con el relieve (aproximado, no oficial)']] },
+    info: {
+      que: 'El agua que cae al norte de la divisoria, en Campo Río Blanco, no va hacia Andalgalá: baja hacia Campo del Arenal y sigue al río Santa María.',
+      como: 'Es el mismo cauce de la capa de ríos, seguido tramo por tramo cuesta abajo. Está calculado con el relieve, no medido en el terreno.',
+      leer: 'La línea muestra solo por dónde baja el agua. No dice nada sobre si el agua está limpia o sucia.',
+      cuidado: 'Puede correrse varios cientos de metros, sobre todo en el llano. La línea se corta en el borde norte del mapa: el río sigue más allá.',
+      fuente: `Calculado a partir de HydroSHEDS (WWF; Lehner y Grill, 2013), descargado el ${RIOS_ANDALGALA.fecha.split('-').reverse().join('/')}.`
+    }
+  },
+  {
+    id: 'tramo_arriba',
+    grupo: 'agua',
+    guardada: true, // va con el camino del agua: une la zona de las obras con el comienzo del cauce calculado
+    nombre: 'Tramo de arriba (aproximado)',
+    tipo: 'linea',
+    datos: TRAMO_ARRIBA,
+    color: '#1f7ae0',
+    sombra: '#ffffff',
+    sombraOpacidad: 0.9,
+    sombraPunteada: true,
+    ancho: 2.5,
+    leyenda: { colores: [['#1f7ae0', 'Tramo de arriba, calculado con el relieve (aproximado)']] },
+    info: {
+      que: 'Por dónde baja el agua desde la zona de las obras hasta donde empieza el río calculado, siguiendo la quebrada.',
+      como: 'Calculado con un modelo de elevación de 30 m: el agua baja siempre hacia el lugar vecino más bajo. Para este tramo se tomaron también los arroyos chicos, que la capa de ríos no dibuja.',
+      leer: 'La línea punteada muestra solo por dónde baja el agua. No dice nada sobre si el agua está limpia o sucia.',
+      cuidado: 'Es aproximado: puede correrse algunas decenas de metros de la quebrada real. Nadie lo verificó en el terreno.',
+      fuente: 'Calculado con Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, provisto bajo COPERNICUS por la Unión Europea y la ESA).'
+    }
+  },
+  {
+    id: 'rios_fondo',
+    grupo: 'agua',
+    guardada: true, // solo de fondo en «¿Por dónde baja el agua?»: en el panel ya está la capa de ríos
+    nombre: 'Otros ríos',
+    tipo: 'linea',
+    trazo: 'continuo',
+    datos: RIOS_ANDALGALA,
+    color: '#bfe6fb',
+    sombraOpacidad: 0,
+    ancho: ['interpolate', ['linear'], ['get', 'cuenca_arriba_km2'], 50, 0.8, 10000, 1.6],
+    leyenda: { colores: [['#bfe6fb', 'Otros ríos (calculados con el relieve)']] }
   },
 
   // ------------------------------------------------------------ GLACIARES
@@ -67,7 +173,7 @@ const CAPAS = [
     color: '#7fd3e6',
     leyenda: { colores: [['#7fd3e6', 'Glaciar, actualización 2024 (tocalo para ver su ficha)']] },
     info: {
-      que: `En la subcuenca del río Andalgalá hay ${RES_GLACIARES.ing2.andalgala.cantidad} glaciares de escombros, que suman unos ${km2Texto(RES_GLACIARES.ing2.andalgala.km2)} km², entre los ${conPunto(RES_GLACIARES.ing2.andalgala.alt_min)} y los ${conPunto(RES_GLACIARES.ing2.andalgala.alt_max)} metros, en el Aconquija. En la del río Santa María hay ${RES_GLACIARES.ing2.santa_maria.cantidad} (unos ${km2Texto(RES_GLACIARES.ing2.santa_maria.km2)} km²).`,
+      que: `En la subcuenca del río Andalgalá hay ${RES_GLACIARES.ing2.andalgala.cantidad} glaciares de escombros según el inventario en línea, consultado el ${GLACIARES_ANDALGALA.fecha.split('-').reverse().join('/')}; el informe de 2018 contaba 26. Suman unos ${km2Texto(RES_GLACIARES.ing2.andalgala.km2)} km², entre los ${conPunto(RES_GLACIARES.ing2.andalgala.alt_min)} y los ${conPunto(RES_GLACIARES.ing2.andalgala.alt_max)} metros, en el Aconquija. En la del río Santa María hay ${RES_GLACIARES.ing2.santa_maria.cantidad} (unos ${km2Texto(RES_GLACIARES.ing2.santa_maria.km2)} km²).`,
       como: 'El IANIGLA los mapeó a mano con imágenes Sentinel-2 (10 metros) de 2020, mirando la forma de lengua y los surcos que deja el hielo al moverse. Desde el satélite casi no se distinguen del cerro.',
       leer: 'Son reservas de agua: guardan hielo debajo de la roca y lo van soltando de a poco, sobre todo en la época seca. Alimentan ríos y napas aguas abajo.',
       cuidado: 'El inventario registra glaciares desde 1 hectárea: que un lugar no figure no prueba que no haya hielo ni ambiente periglacial. La diferencia con el primer inventario mezcla cambios reales con mejores imágenes: no es una medida de cuánto hielo se perdió.',
@@ -85,7 +191,7 @@ const CAPAS = [
     color: '#b9a4e8',
     leyenda: { colores: [['#b9a4e8', 'Glaciar, primer inventario (tocalo para ver su ficha)']] },
     info: {
-      que: `En el primer inventario, la subcuenca del río Andalgalá tenía ${RES_GLACIARES.ing1.andalgala.cantidad} glaciares de escombros, que sumaban unos ${km2Texto(RES_GLACIARES.ing1.andalgala.km2)} km², entre los ${conPunto(RES_GLACIARES.ing1.andalgala.alt_min)} y los ${conPunto(RES_GLACIARES.ing1.andalgala.alt_max)} metros.`,
+      que: `En el primer inventario, la subcuenca del río Andalgalá tenía 26 glaciares de escombros (dibujados en ${RES_GLACIARES.ing1.andalgala.cantidad} partes), que sumaban unos ${km2Texto(RES_GLACIARES.ing1.andalgala.km2)} km², entre los ${conPunto(RES_GLACIARES.ing1.andalgala.alt_min)} y los ${conPunto(RES_GLACIARES.ing1.andalgala.alt_max)} metros.`,
       como: 'Mapeados por el IANIGLA con imágenes de 2010.',
       leer: 'Sirve para comparar con el inventario actualizado: prendé las dos capas y mirá si el dibujo de un glaciar cambió.',
       cuidado: 'Las imágenes de 2010 tienen menos detalle que las de 2020. Un glaciar dibujado distinto no quiere decir que haya cambiado: muchas veces es la imagen la que cambió.',

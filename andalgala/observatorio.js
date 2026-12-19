@@ -1,7 +1,7 @@
 // =====================================================================
 // OBSERVATORIO: ANDALGALÁ (CATAMARCA) — BORRADOR
 // Primera versión: límite de las cuencas, ríos y glaciares oficiales.
-// Los cambios en el cerro (2023–2026) se suman cuando Victoria los apruebe.
+// Los cambios en el cerro (2023–2026) se suman cuando el equipo los apruebe.
 // Campos: ver observatorio.js de la raíz.
 // =====================================================================
 

@@ -549,3 +549,150 @@ body.ver-tiempo .chip-tiempo { display: none; }
   border: 1px solid var(--linea); background: var(--hoja); color: var(--agua);
 }
 .portada.eligiendo .portada-caja > .aviso-sin-mapa { display: grid; margin-top: 18px; }
+
+/* ---------- Fichas de seguimiento (Andalgalá): cambios y tarjetas — 17/12/2026 ----------
+   Letra de 18 px o más, botones de 48 px o más. Marcas con forma y palabra: ● Se ve · ■ Documento · ○ Falta confirmar */
+.hoja-seguimiento {
+  position: absolute; z-index: 12; left: 0; right: 0; bottom: 0; max-height: 78%;
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--hoja); border-radius: 22px 22px 0 0; box-shadow: 0 -8px 28px -12px rgb(11 40 70 / .45);
+  padding: 10px 18px 22px; display: grid; gap: 14px; font-size: 18px; line-height: 1.45;
+}
+@media (min-width: 700px) {
+  .hoja-seguimiento { left: 12px; right: auto; top: 12px; bottom: 12px; max-height: none; width: 440px; border-radius: 22px; }
+}
+.hoja-seguimiento.plegada { max-height: none; padding: 0; overflow: hidden; }
+.hoja-seguimiento.plegada > :not(.franja-plegada) { display: none; }
+.franja-plegada { display: none; }
+.hoja-seguimiento.plegada .franja-plegada {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 56px; padding: 0 18px;
+  border: 0; background: var(--agua); color: #fff; font-size: 18px; text-align: left;
+}
+@media (min-width: 700px) { .hoja-seguimiento.plegada { top: auto; } }
+
+.hoja-nav { display: flex; align-items: center; gap: 6px; }
+.hoja-nav .contador { flex: 1; text-align: center; font-weight: 700; color: var(--suave); }
+.boton-hoja {
+  min-height: 48px; padding: 0 18px; border-radius: 999px; font-size: 18px; font-weight: 700;
+  border: 1.5px solid var(--linea); background: var(--hoja); color: var(--agua);
+}
+.boton-hoja.principal { background: var(--agua); color: #fff; border-color: var(--agua); }
+.boton-hoja.flecha { width: 48px; padding: 0; font-size: 26px; line-height: 1; }
+.boton-hoja.volver { padding: 0 12px; border-color: transparent; }
+.boton-hoja:disabled { opacity: .35; cursor: default; }
+.titulo-hoja { margin: 0; font-size: 1.45rem; line-height: 1.2; color: var(--agua); text-wrap: balance; }
+
+/* Palabras que se tocan y se explican */
+.palabra {
+  font: inherit; color: inherit; padding: 0; border: 0; background: none;
+  text-decoration: underline dotted 2px; text-underline-offset: 4px; cursor: help;
+}
+.definicion { margin: -6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--agua-claro); font-size: 17px; }
+
+/* Antes y después */
+.comparador { margin: 0; display: grid; gap: 8px; }
+.comparador-marco { position: relative; overflow: hidden; border-radius: 14px; aspect-ratio: 720 / 402; background: #ddd; touch-action: pan-y; }
+.comparador-marco img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+.comparador-linea { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .4); pointer-events: none; }
+.comparador-linea::after {
+  content: "◄ ►"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  padding: 6px 8px; border-radius: 999px; background: #fff; color: var(--agua); font-size: 13px; white-space: nowrap; box-shadow: var(--sombra);
+}
+.etiqueta-foto { position: absolute; bottom: 8px; padding: 2px 8px; border-radius: 8px; background: rgb(19 40 61 / .85); color: #fff; font-size: 15px; font-weight: 700; pointer-events: none; }
+.etiqueta-foto.izq { left: 8px; } .etiqueta-foto.der { right: 8px; }
+.comparador-rango { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.comparador-rango:focus-visible + * , .comparador-marco:focus-within { outline: 3px solid var(--agua); outline-offset: 2px; }
+.comparador-botones { display: flex; gap: 8px; }
+.comparador-botones .boton-hoja { flex: 1; }
+
+/* Bloques con su marca */
+.bloque { display: grid; gap: 4px; padding: 12px 14px; border-radius: 14px; border-left: 6px solid; }
+.bloque h3 { margin: 0; font-size: 15px; letter-spacing: .06em; text-transform: uppercase; }
+.bloque p { margin: 0; }
+.marca-dato { font-size: 18px; }
+.bloque-ve { background: #eef6ef; border-color: #2e7d4f; } .bloque-ve h3 { color: #1f5e3a; }
+.bloque-doc { background: #f1f2f7; border-color: #3d4f8a; } .bloque-doc h3 { color: #2c3a6b; }
+.bloque-falta { background: #fff6e5; border-color: #b07a10; border-left-style: dashed; } .bloque-falta h3 { color: #7a5300; }
+.fuente-dato { font-size: 16px; color: var(--suave); }
+
+.acciones-hoja { display: flex; flex-wrap: wrap; gap: 8px; }
+.acciones-hoja .boton-hoja { flex: 1 1 auto; }
+.aviso-hoja { margin: 0; font-size: 16px; color: var(--suave); }
+.aviso-hoja:empty { display: none; }
+.como-lo-sabemos { border-top: 1px solid var(--linea); padding-top: 8px; }
+.como-lo-sabemos summary { min-height: 48px; display: flex; align-items: center; font-weight: 700; color: var(--agua); cursor: pointer; }
+.como-lo-sabemos ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 17px; }
+.credito-hoja { margin: 0; font-size: 15px; color: var(--suave); }
+
+/* Tarjetas: etiqueta con forma y palabra */
+.cabeza-tarjeta { display: grid; gap: 8px; }
+.etiqueta-coincide { justify-self: start; display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: 999px; font-weight: 800; font-size: 17px; border: 2px solid; }
+.etiqueta-coincide .forma { font-size: 18px; }
+.etiqueta-coincide.no { background: #fdecea; color: #8e2a1f; }
+.etiqueta-coincide.parte { background: #fff3d6; color: #6e4a00; }
+.etiqueta-coincide.si { background: #e6f4ea; color: #1f5e3a; }
+.etiqueta-coincide.falta { background: #eef1f5; color: #3a4a5c; border-style: dashed; }
+.podes-preguntar { padding: 12px 14px; border-radius: 14px; background: var(--agua); color: #fff; }
+.podes-preguntar h3 { margin: 0 0 4px; font-size: 15px; letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
+.podes-preguntar p { margin: 0; font-size: 19px; font-weight: 700; }
+.aclaracion-hoja { margin: 0; font-size: 16px; font-style: italic; color: var(--suave); }
+
+.sin-mapa-fichas { display: grid; gap: 8px; margin-top: 8px; }
+.sin-mapa-fichas p { margin: 0; font-weight: 700; }
+.como-lo-sabemos summary { list-style: none; gap: 8px; }
+.como-lo-sabemos summary::-webkit-details-marker { display: none; }
+.como-lo-sabemos summary::before { content: "▸"; transition: transform .2s; }
+.como-lo-sabemos[open] summary::before { transform: rotate(90deg); }
+
+/* Mapa cargando: color de tierra y aviso, en lugar de un hueco blanco */
+.mapa { background: #d9cdb8; }
+.cargando-mapa {
+  position: absolute; inset: 0; z-index: 3; margin: 0; display: grid; place-items: center;
+  font-size: 20px; font-weight: 700; color: var(--agua); background: #d9cdb8; pointer-events: none;
+}
+/* Vista de cambios: fecha de la imagen de fondo y carteles de los trazos */
+.fecha-fondo {
+  position: absolute; z-index: 2; top: 46px; left: 10px; margin: 0; padding: 4px 10px; border-radius: 10px;
+  background: rgb(19 40 61 / .88); color: #fff; font-size: 16px; font-weight: 700;
+}
+.cartel-cambio {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px 4px 4px;
+  border: 2px solid #ff2bd6; border-radius: 999px; background: #fff; color: #13283d;
+  font-size: 16px; font-weight: 700; line-height: 1.2; text-align: left; max-width: 220px; box-shadow: 0 2px 8px rgb(0 0 0 / .4);
+}
+.cartel-cambio .numero {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #ff2bd6; color: #fff; font-weight: 800;
+}
+/* Vista de cambios: fecha y botón «Ocultar el trazo» juntos, arriba a la izquierda */
+.controles-cambios { position: absolute; z-index: 5; top: 46px; left: 10px; display: grid; gap: 8px; justify-items: start; }
+.controles-cambios .fecha-fondo { position: static; }
+.boton-trazo { min-height: 48px; padding: 0 16px; font-size: 17px; box-shadow: var(--sombra); }
+.boton-trazo[aria-pressed="true"] { background: var(--agua); color: #fff; border-color: var(--agua); }
+.cartel-cambio:not(.elegido) { padding: 4px; }
+.no-se-ve { flex: 1 1 100%; margin: 0; padding: 12px 14px; border-radius: 14px; border: 2px dashed var(--linea); color: var(--suave); font-weight: 700; text-align: center; }
+
+/* ---------- Paradas sobre el camino del agua (andalgala, «¿Por dónde baja el agua?») ---------- */
+.parada { display: flex; align-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.parada.a-la-izquierda { flex-direction: row-reverse; }
+.parada-punto { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #1f7ae0; box-sizing: border-box; }
+.parada-pata { width: 16px; height: 3px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
+.parada-numero {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  border: 3px solid #fff; background: #1f7ae0; color: #fff; font-size: 20px; font-weight: 800;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .45);
+}
+.parada.elegida .parada-numero { background: #fff; color: #1f7ae0; border-color: #1f7ae0; }
+.respuesta .respuesta-parada { padding: 10px 12px; border-radius: 12px; background: #eaf2fa; font-size: 1.05rem; }
+.cartel-pozo {
+  display: block; max-width: 200px; padding: 6px 12px; border-radius: 12px;
+  border: 2px solid #13283d; background: #ffd21f; color: #13283d;
+  font-size: 15px; font-weight: 700; line-height: 1.2; box-shadow: 0 2px 8px rgb(0 0 0 / .4); pointer-events: none;
+}
+.cartel-agua {
+  display: block; max-width: 170px; padding: 4px 10px; border-radius: 10px;
+  background: rgb(255 255 255 / .94); color: #0b4f8a; border: 2px solid #1f7ae0;
+  font-size: 15px; font-weight: 700; line-height: 1.2; box-shadow: 0 2px 6px rgb(0 0 0 / .35); pointer-events: none;
+}
+.flecha-mapa { display: block; width: 30px; height: 30px; pointer-events: none; }
+.flecha-mapa svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
+.respuesta .respuesta-foto { font-size: .9rem; color: var(--suave); }

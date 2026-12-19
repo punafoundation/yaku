@@ -73,7 +73,9 @@ const YakuBuscador = (() => {
       document.querySelector('#portada-botones button')?.focus();
       return;
     }
-    const extra = '?elegida=1' + (parametros.has('borrador') ? '&borrador=1' : '');
+    // Se conservan los enlaces directos a una ficha (?territorio=andalgala&cambio=1)
+    const extra = '?elegida=1' + (parametros.has('borrador') ? '&borrador=1' : '')
+      + ['cambio', 'tarjeta'].filter((k) => parametros.has(k)).map((k) => `&${k}=${encodeURIComponent(parametros.get(k))}`).join('');
     // Abierta como archivo (doble clic) la carpeta no abre sola su index.html: se agrega
     const pagina = location.protocol === 'file:' ? 'index.html' : '';
     location.href = ((OBS_ACTUAL.raiz || '') + o.carpeta || './') + pagina + extra;
@@ -208,7 +210,7 @@ const YakuBuscador = (() => {
     eleccion.append(etiqueta, envoltura, aviso, botones);
     caja.append(titulo, frase, eleccion, volver);
     document.querySelector('.portada-caja').prepend(caja);
-    const yaElegida = OBS_ACTUAL.raiz || parametros.has('elegida') || parametros.has('territorio');
+    const yaElegida = OBS_ACTUAL.raiz || ['elegida', 'territorio', 'cambio', 'tarjeta'].some((k) => parametros.has(k));
     modo(yaElegida ? 'preguntas' : 'territorio');
 
     campo.addEventListener('input', mostrar);

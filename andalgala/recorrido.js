@@ -19,7 +19,7 @@ const RECORRIDO = [
   },
   {
     titulo: 'Los glaciares del Aconquija',
-    texto: () => `En la subcuenca del río Andalgalá el inventario nacional registra ${GLACIARES_ANDALGALA.resumen.ing2.andalgala.cantidad} glaciares de escombros: hielo cubierto de roca que guarda agua y la suelta de a poco en la época seca. Tocá uno para ver su ficha.`,
+    texto: () => `En la subcuenca del río Andalgalá hay ${RES_GLACIARES.ing2.andalgala.cantidad} glaciares de escombros según el inventario en línea, consultado el ${GLACIARES_ANDALGALA.fecha.split('-').reverse().join('/')}; el informe de 2018 contaba 26. Son hielo cubierto de roca que guarda agua y la suelta de a poco en la época seca. Tocá uno para ver su ficha.`,
     lugar: 'glaciares',
     zoom: 12,
     capas: ['glaciares_ing2', 'cuencas', 'rios']
