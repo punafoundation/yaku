@@ -286,7 +286,7 @@ const YakuSeguimiento = (() => {
     aviso.setAttribute('aria-live', 'polite');
     const acciones = crear('div', 'acciones-hoja');
     acciones.append(
-      boton('Ver en el mapa', 'principal', () => verEnMapa(c.n)),
+      hayMapa() ? boton('Ver en el mapa', 'principal', () => verEnMapa(c.n)) : '', // sin mapa (sin WebGL) no va
       c.tarjeta ? boton('¿Qué dijo la empresa?', '', () => abrir('tarjeta', c.tarjeta)) : '',
       boton('Compartir', '', () => compartir(sinMarcas(c.titulo), sinMarcas(c.seVe), sinMarcas(c.falta), enlace('cambio', c.n), aviso))
     );
@@ -607,5 +607,21 @@ const YakuSeguimiento = (() => {
     return false;
   }
 
-  return { abrir, cerrar, sinMapa, desdeEnlace };
+  // Sin mapa (sin WebGL), modo pasos: «El agua» se lee como texto y listas en la misma hoja
+  function abrirLectura(id, partes) {
+    preparar();
+    sacarVistaMapa();
+    actual = { tipo: 'lectura', n: 0 };
+    hoja.classList.remove('plegada');
+    hoja.replaceChildren(...partes.filter(Boolean), pie());
+    hoja.hidden = false;
+    hoja.scrollTop = 0;
+    document.getElementById('portada').hidden = true;
+    hoja.querySelector('h2')?.setAttribute('tabindex', '-1');
+    hoja.querySelector('h2')?.focus({ preventScroll: true });
+    const i = PREGUNTAS.findIndex((p) => p.id === id);
+    history.replaceState(null, '', conBorrador(`?paso=${i + 1}`));
+  }
+
+  return { abrir, cerrar, sinMapa, desdeEnlace, abrirLectura, pasoTexto, botonSiguiente };
 })();

@@ -1974,6 +1974,7 @@ function elegirPregunta(id, numeroOpcion = 0) {
   $('portada').hidden = true;
   if ($('ficha').open) $('ficha').close();
   $('panel').classList.remove('abierto');
+  if (!mapaA) return elegirSinMapa(id, numeroOpcion); // navegador sin WebGL (solo en modo pasos)
 
   // Prender solo las capas de esta opción (y las que van en todos los pasos, como el perímetro de Agua Rica)
   estado.prendidas = new Set([...opcion.capas, ...(typeof CAPAS_SIEMPRE !== 'undefined' ? CAPAS_SIEMPRE : [])]);
@@ -2037,6 +2038,79 @@ function pasoSiguiente(id) {
   if (!hayPasos()) return null;
   const i = PREGUNTAS.findIndex((p) => p.id === id);
   return i >= 0 && i < PREGUNTAS.length - 1 ? PREGUNTAS[i + 1] : null;
+}
+
+// ---------------------------------------------------------------------
+// Sin mapa (navegador sin WebGL), en modo pasos: los cinco pasos se leen igual.
+// Panorama, fichas, tarjetas y Alumbrera son fotos con deslizador y textos (seguimiento.js).
+// «El agua»: el texto de cada pestaña y sus paradas, o los lugares de «Agua en el cerro», como lista.
+// ---------------------------------------------------------------------
+function elegirSinMapa(id, numeroOpcion = 0) {
+  const pregunta = PREGUNTAS.find((p) => p.id === id);
+  const opcion = pregunta.opciones[numeroOpcion];
+  const seg = YakuSeguimiento;
+  marcarPregunta(id);
+  if (opcion.vista) return seg.abrir(opcion.vista, 1);
+  const partes = [el('p', 'paso-actual', seg.pasoTexto(id)), el('h2', 'titulo-hoja', pregunta.titulo)];
+  if (pregunta.opciones.length > 1) {
+    const fila = el('div', 'opciones-lectura');
+    fila.setAttribute('role', 'group');
+    fila.setAttribute('aria-label', 'Formas de mirar');
+    pregunta.opciones.forEach((o, i) => {
+      const b = el('button', 'boton-hoja', o.nombre);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(i === numeroOpcion));
+      b.addEventListener('click', () => elegirSinMapa(id, i));
+      fila.append(b);
+    });
+    partes.push(fila);
+  }
+  partes.push(el('p', 'frase-hoja', opcion.texto.replace(' Tocá cada uno para ver su ficha.', '')));
+  if (opcion.paradas) {
+    const lista = el('ol', 'lista-lectura');
+    opcion.paradas.forEach((p) => lista.append(el('li', null, p.texto)));
+    partes.push(el('h3', 'titulo-lista', 'Las paradas'), lista);
+  }
+  // Lugares de cada capa de «Agua en el cerro», del más cercano a la obra al más lejano (los 5 primeros)
+  const km = (d) => parseFloat(String(d).replace(/^A |^Toca.*/g, '0').replace(/(\d+),(\d+) km.*/, '$1.$2').replace(/(\d+) metros.*/, (m, n) => n / 1000)) || 0;
+  for (const capaId of opcion.capas) {
+    const capa = capaPorId(capaId);
+    if (!capa || !capa.datos) continue;
+    const feats = capa.datos.features;
+    if (capa.tipo !== 'aguacerro') {
+      if (capa.tipo === 'poligonos') partes.push(el('h3', 'titulo-lista', `${capa.nombre}, en las cuencas de Andalgalá y Santa María: ${feats.length}`));
+      continue;
+    }
+    if (!feats.length) continue;
+    partes.push(el('h3', 'titulo-lista', `${capa.nombre}: ${feats.length}`));
+    const lista = el('ul', 'lista-lectura');
+    const orden = [...feats].sort((a, b) => km(a.properties.distancia) - km(b.properties.distancia));
+    for (const f of orden.slice(0, 5)) {
+      const li = el('li');
+      li.append(el('b', null, f.properties.cartel + '. '), f.properties.seVe && capa.id !== 'vertientes_cerro' ? f.properties.seVe + ' ' : '',
+        f.properties.papeles && capa.id === 'vertientes_cerro' ? f.properties.papeles + ' ' : '', f.properties.distancia || '');
+      lista.append(li);
+    }
+    if (orden.length > 5) lista.append(el('li', null, `Y ${orden.length - 5} más, más lejos de las obras.`));
+    partes.push(lista);
+  }
+  if (opcion.pie) partes.push(el('p', 'respuesta-pie', opcion.pie));
+  partes.push(seg.botonSiguiente(id));
+  seg.abrirLectura(id, partes);
+}
+
+function sinMapaConPasos(error) {
+  console.error('Yaku: no se pudo crear el mapa', error);
+  document.body.classList.add('sin-mapa');
+  const aviso = el('p', 'aviso-sin-mapa-chico', 'Este navegador no puede mostrar el mapa. Igual podés recorrer los cinco pasos: las fotos y los textos están acá.');
+  $('mapas').prepend(aviso);
+  armarPreguntas();
+  $('portada').hidden = true;
+  const conEnlace = YakuSeguimiento && YakuSeguimiento.desdeEnlace();
+  if (!conEnlace) {
+    const n = Number(new URLSearchParams(location.search).get('paso')) || 1;
+    elegirPregunta((PREGUNTAS[n - 1] || PREGUNTAS[0]).id);
+  }
 }
 
 function armarPreguntas() {
@@ -2104,7 +2178,9 @@ function iniciar() {
   try {
     mapaA = crearMapa('mapa');
   } catch (error) {
-    avisarSinMapa(error);
+    // Modo pasos (Andalgalá): los pasos se leen igual, sin mapa. Si no, el aviso en la portada.
+    if (hayPasos() && typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento) sinMapaConPasos(error);
+    else avisarSinMapa(error);
     return;
   }
   mapaA.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
