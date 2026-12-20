@@ -1,9 +1,18 @@
 // =====================================================================
 // PREGUNTAS DE YAKU · ANDALGALÁ (borrador)
 // Mismo formato que preguntas.js de la raíz. Lugares: 'cuenca', 'proyecto', 'glaciares', 'ciudad'.
-// vista: 'cambio' o 'tarjeta' abre las fichas de datos/fichas.js (seguimiento.js).
-// Faltan (prompt de seguimiento): «¿Qué dejó la minería?», después del 23 de diciembre.
+// En Andalgalá las preguntas son CINCO PASOS numerados, en orden (MODO_PASOS): la página abre en el
+// paso 1 y cada paso termina con un botón «Siguiente».
+// vista: 'panorama', 'cambio', 'tarjeta' o 'alumbrera' abre una hoja de seguimiento.js.
 // =====================================================================
+
+const MODO_PASOS = true;
+// Capas que quedan prendidas en todos los pasos: el perímetro de Agua Rica, en rojo
+const CAPAS_SIEMPRE = ['perimetro_agua_rica'];
+// Cartel fijo del perímetro: debajo de su borde sur (arriba quedan las vegas, las vertientes y Campo Río Blanco)
+const CARTELES_FIJOS = [
+  { lugar: [-66.2953, -27.4477], texto: 'Grupo Minero Agua Rica · 16.867 ha', clase: 'cartel-perimetro', ancla: 'top' }
+];
 
 // Rectángulo que encierra una línea (para encuadrar el camino del agua entero)
 function limitesDeLinea(fc) {
@@ -14,8 +23,16 @@ function limitesDeLinea(fc) {
 
 const PREGUNTAS = [
   {
+    id: 'panorama',
+    corto: 'Panorama',
+    titulo: '¿Qué es Agua Rica y cuánto ocupa?',
+    frase: 'El perímetro entero, antes y hoy',
+    icono: 'hielo',
+    opciones: [{ nombre: 'Panorama', texto: '', capas: [], vista: 'panorama' }]
+  },
+  {
     id: 'cerro',
-    corto: 'Cerro',
+    corto: 'Qué cambió',
     titulo: '¿Qué cambió en el cerro?',
     frase: 'Los cambios que se ven desde el satélite, con antes y después',
     icono: 'hielo',
@@ -25,7 +42,7 @@ const PREGUNTAS = [
   },
   {
     id: 'papeles',
-    corto: 'Papeles',
+    corto: '¿Coincide?',
     titulo: '¿Coincide con lo que dijeron?',
     frase: 'Lo que dijo la empresa y lo que se ve',
     icono: 'papel',
@@ -35,7 +52,7 @@ const PREGUNTAS = [
   },
   {
     id: 'agua',
-    corto: 'Agua',
+    corto: 'El agua',
     titulo: '¿Por dónde baja el agua?',
     frase: 'Del cerro a la ciudad y al salar',
     icono: 'agua',
@@ -73,8 +90,26 @@ const PREGUNTAS = [
         capas: ['glaciares_ing2', 'cuencas', 'rios'],
         lugar: 'glaciares',
         zoom: 11
+      },
+      // Pedido de la Asamblea El Algarrobo (20/12/2026): todas las fuentes de agua del cerro.
+      // Los datos están en datos/agua_cerro.js (herramientas/procesar_agua_cerro.py).
+      {
+        nombre: 'Agua en el cerro',
+        texto: 'En el cerro el agua está en glaciares, nieve, vegas, lagunas y vertientes. Todos están conectados: lo que pasa arriba llega a los ríos de abajo. Tocá cada uno para ver su ficha.',
+        pie: 'Pedido de la Asamblea El Algarrobo.',
+        capas: ['glaciares_ing2', 'vegas_cerro', 'nieve_cerro', 'lagunas_cerro', 'vertientes_cerro'],
+        encuadre: typeof AGUA_CERRO !== 'undefined' ? AGUA_CERRO.encuadre : null,
+        carteles: typeof AGUA_CERRO !== 'undefined' ? AGUA_CERRO.carteles : []
       }
     ]
+  },
+  {
+    id: 'alumbrera',
+    corto: 'Qué deja una mina',
+    titulo: '¿Qué dejó la minería en Alumbrera?',
+    frase: 'Bajo de la Alumbrera, antes y hoy',
+    icono: 'hielo',
+    opciones: [{ nombre: 'Alumbrera', texto: '', capas: [], vista: 'alumbrera' }]
   }
 ];
 

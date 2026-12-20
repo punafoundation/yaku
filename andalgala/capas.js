@@ -7,7 +7,8 @@
 const GRUPOS = [
   { id: 'cerro', nombre: 'Cambios en el cerro' },
   { id: 'agua', nombre: 'Ríos y cuencas' },
-  { id: 'hielo', nombre: 'Glaciares' }
+  { id: 'hielo', nombre: 'Glaciares' },
+  { id: 'aguacerro', nombre: 'Agua en el cerro' }
 ];
 
 const RES_GLACIARES = GLACIARES_ANDALGALA.resumen;
@@ -15,6 +16,27 @@ const km2Texto = (n) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const conPunto = (n) => n.toLocaleString('es-AR');
 
 const CAPAS = [
+  // ------------------------------------------------------------ PERÍMETRO DE AGUA RICA (prendido en todos los pasos)
+  {
+    id: 'perimetro_agua_rica',
+    grupo: 'cerro',
+    nombre: 'Perímetro del Grupo Minero Agua Rica',
+    frase: 'Las concesiones mineras del proyecto: 16.867 hectáreas',
+    nivel: 5,
+    tipo: 'linea',
+    trazo: 'continuo',
+    datos: PERIMETRO_AGUA_RICA,
+    color: '#d7191c',
+    sombra: '#ffffff',
+    sombraOpacidad: 0.85,
+    ancho: 3,
+    leyenda: { colores: [['#d7191c', 'Perímetro del Grupo Minero Agua Rica (16.867 ha)']] },
+    info: {
+      que: 'El borde de las concesiones mineras del Grupo Minero Agua Rica: 16.867 hectáreas en las nacientes del agua de Andalgalá.',
+      leer: 'La línea marca hasta dónde llegan las concesiones. No quiere decir que todo lo de adentro esté trabajado.',
+      fuente: 'Plano de mensura del Grupo Minero Agua Rica (expediente 271 M/08), digitalizado por Fundación Puna. La superficie coincide con la resolución 1000/2024, hoja 2.'
+    }
+  },
   // ------------------------------------------------------------ CAMBIOS EN EL CERRO
   {
     id: 'cambios',
@@ -197,5 +219,38 @@ const CAPAS = [
       cuidado: 'Las imágenes de 2010 tienen menos detalle que las de 2020. Un glaciar dibujado distinto no quiere decir que haya cambiado: muchas veces es la imagen la que cambió.',
       fuente: `Inventario Nacional de Glaciares, primer inventario (IANIGLA-CONICET), servicio oficial de glaciaresargentinos.gob.ar (descargado el ${GLACIARES_ANDALGALA.fecha.split('-').reverse().join('/')}).`
     }
-  }
+  },
+  // ------------------------------------------------------------ AGUA EN EL CERRO (pedido de la Asamblea El Algarrobo)
+  // Datos: datos/agua_cerro.js (herramientas/procesar_agua_cerro.py). Cada lugar se toca y abre su ficha
+  // con «Se ve / Qué dicen los papeles / Falta confirmar» y la distancia a la obra más cercana.
+  ...(typeof AGUA_CERRO === 'undefined' ? [] : [
+    {
+      id: 'vegas_cerro', grupo: 'aguacerro', nivel: 4, tipo: 'aguacerro',
+      nombre: 'Vegas (detectadas por satélite)', frase: 'Siguen verdes en la época seca, varios años seguidos',
+      datos: AGUA_CERRO.vegas, color: '#2fa84f', borde: '#0d4d1f',
+      leyenda: { colores: [['#2fa84f', 'Vega (detectada por satélite, sin verificar en el terreno)']] },
+      info: AGUA_CERRO.info.vegas
+    },
+    {
+      id: 'nieve_cerro', grupo: 'aguacerro', nivel: 4, tipo: 'aguacerro',
+      nombre: 'Nieve que no se derrite (detectada por satélite)', frase: 'Sigue ahí al final del verano, varios años seguidos',
+      datos: AGUA_CERRO.nieve, color: '#ffffff', borde: '#4a6fa5',
+      leyenda: { colores: [['#ffffff', 'Nieve que dura (detectada por satélite, sin verificar en el terreno)']] },
+      info: AGUA_CERRO.info.nieve
+    },
+    {
+      id: 'lagunas_cerro', grupo: 'aguacerro', nivel: 4, tipo: 'aguacerro',
+      nombre: 'Lagunas o humedales de altura', frase: 'Agua o suelo húmedo arriba de las obras',
+      datos: AGUA_CERRO.lagunas, color: '#2b8cbe', borde: '#08306b',
+      leyenda: { colores: [['#2b8cbe', 'Laguna o humedal de altura (detectado por satélite)']] },
+      info: AGUA_CERRO.info.lagunas
+    },
+    {
+      id: 'vertientes_cerro', grupo: 'aguacerro', nivel: 6, tipo: 'aguacerro',
+      nombre: 'Vertientes', frase: 'Según el informe de 2026 y datos de la Asamblea',
+      datos: AGUA_CERRO.vertientes, color: '#0b4f8a', borde: '#ffffff',
+      leyenda: { colores: [['#0b4f8a', 'Vertiente (gota)']] },
+      info: AGUA_CERRO.info.vertientes
+    }
+  ])
 ];

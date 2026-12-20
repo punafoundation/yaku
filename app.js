@@ -203,8 +203,8 @@ function sincronizar(mapa, año) {
       continue;
     }
 
-    if (['puntos', 'linea', 'poligonos', 'piletas', 'catastro', 'territorio'].includes(capa.tipo)) {
-      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas, catastro: agregarCatastro, territorio: agregarTerritorio }[capa.tipo];
+    if (['puntos', 'linea', 'poligonos', 'piletas', 'catastro', 'territorio', 'aguacerro'].includes(capa.tipo)) {
+      const agregar = { puntos: agregarPuntos, linea: agregarLinea, poligonos: agregarPoligonos, piletas: agregarPiletas, catastro: agregarCatastro, territorio: agregarTerritorio, aguacerro: agregarAguaCerro }[capa.tipo];
       if (!existe) agregar(mapa, capa);
       // los puntos, líneas y polígonos siempre arriba de las imágenes
       for (const id of [capa.id + '-relleno', capa.id + '-fondo', capa.id, capa.id + '-encima', capa.id + '-borde', capa.id + '-centro']) if (mapa.getLayer(id)) mapa.moveLayer(id);
@@ -442,6 +442,62 @@ function agregarLinea(mapa, capa) {
   const pintura = { 'line-color': capa.color || '#ffffff', 'line-width': capa.ancho || 3.5 };
   if (capa.trazo !== 'continuo') pintura['line-dasharray'] = [3, 2];
   mapa.addLayer({ id: capa.id, type: 'line', source: capa.id, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: pintura });
+}
+
+// Agua en el cerro (Andalgalá): manchas con borde (vegas, nieve, lagunas) o gotas (vertientes).
+// Cada lugar se toca y abre su ficha con «Se ve / Qué dicen los papeles / Falta confirmar».
+function dibujarGota(mapa) {
+  if (mapa.hasImage('gota')) return;
+  const t = 44, c = document.createElement('canvas');
+  c.width = c.height = t;
+  const g = c.getContext('2d');
+  g.beginPath();
+  g.moveTo(22, 3);
+  g.bezierCurveTo(14, 15, 7, 23, 7, 29);
+  g.arc(22, 29, 15, Math.PI, 0, true);
+  g.bezierCurveTo(37, 23, 30, 15, 22, 3);
+  g.closePath();
+  g.fillStyle = '#0b4f8a'; g.fill();
+  g.lineWidth = 3.5; g.strokeStyle = '#ffffff'; g.stroke();
+  mapa.addImage('gota', g.getImageData(0, 0, t, t), { pixelRatio: 2 });
+}
+
+function agregarAguaCerro(mapa, capa) {
+  mapa.addSource(capa.id, { type: 'geojson', data: capa.datos });
+  const puntos = capa.datos.features.some((f) => f.geometry.type === 'Point');
+  if (puntos) {
+    dibujarGota(mapa);
+    mapa.addLayer({ id: capa.id, type: 'symbol', source: capa.id,
+      layout: { 'icon-image': 'gota', 'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 14, 1.3], 'icon-anchor': 'bottom', 'icon-allow-overlap': true } });
+  } else {
+    mapa.addLayer({ id: capa.id, type: 'fill', source: capa.id, paint: { 'fill-color': capa.color, 'fill-opacity': 0.6 } });
+    mapa.addLayer({ id: capa.id + '-borde', type: 'line', source: capa.id, paint: { 'line-color': capa.borde || '#ffffff', 'line-width': 2 } });
+    // De lejos las manchas son muy chicas: un punto en el centro de cada una, hasta acercarse
+    const centros = capa.datos.features.map((f) => {
+      const a = f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates[0][0] : f.geometry.coordinates[0];
+      const c = a.reduce(([x, y], [u, v]) => [x + u / a.length, y + v / a.length], [0, 0]);
+      return { type: 'Feature', properties: f.properties, geometry: { type: 'Point', coordinates: c } };
+    });
+    mapa.addSource(capa.id + '-centro', { type: 'geojson', data: { type: 'FeatureCollection', features: centros } });
+    mapa.addLayer({ id: capa.id + '-centro', type: 'circle', source: capa.id + '-centro', maxzoom: 12.5,
+      paint: { 'circle-radius': 6, 'circle-color': capa.color, 'circle-stroke-color': capa.borde || '#ffffff', 'circle-stroke-width': 2 } });
+  }
+  for (const id of [capa.id, capa.id + '-centro']) {
+    mapa.on('click', id, (e) => abrirFichaAgua(e.features[0].properties));
+    mapa.on('mouseenter', id, () => (mapa.getCanvas().style.cursor = 'pointer'));
+    mapa.on('mouseleave', id, () => (mapa.getCanvas().style.cursor = ''));
+  }
+}
+
+function abrirFichaAgua(p) {
+  const partes = [];
+  if (p.que) partes.push(seccion('Qué es', p.que, 'atlas'));
+  if (p.seVe) partes.push(seccion('● Se ve', p.seVe));
+  if (p.papeles) partes.push(seccion('■ Qué dicen los papeles', p.papeles));
+  if (p.falta) partes.push(seccion('○ Falta confirmar', p.falta, 'cuidado'));
+  if (p.distancia) partes.push(seccion('Distancia a la obra más cercana', p.distancia));
+  if (p.fuente) partes.push(seccion('De dónde salen los datos', p.fuente, 'fuente'));
+  abrirFicha(p.cartel || p.titulo, partes);
 }
 
 function agregarPuntos(mapa, capa) {
@@ -1778,6 +1834,11 @@ function marcarPregunta(id) {
     const si = b.dataset.pregunta === id;
     b.classList.toggle('activo', si);
     b.setAttribute('aria-pressed', si);
+    // Pasos: el actual queda marcado y a la vista en la barra que se desliza
+    if (b.classList.contains('paso')) {
+      if (si) { b.setAttribute('aria-current', 'step'); b.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+      else b.removeAttribute('aria-current');
+    }
   });
   if (!id) { $('respuesta').hidden = true; quitarParadas(); }
 }
@@ -1914,8 +1975,8 @@ function elegirPregunta(id, numeroOpcion = 0) {
   if ($('ficha').open) $('ficha').close();
   $('panel').classList.remove('abierto');
 
-  // Prender solo las capas de esta opción
-  estado.prendidas = new Set(opcion.capas);
+  // Prender solo las capas de esta opción (y las que van en todos los pasos, como el perímetro de Agua Rica)
+  estado.prendidas = new Set([...opcion.capas, ...(typeof CAPAS_SIEMPRE !== 'undefined' ? CAPAS_SIEMPRE : [])]);
   if (opcion.año) estado.año = opcion.año;
   if (opcion.estacion) {
     estado.estacion = opcion.estacion;
@@ -1929,6 +1990,16 @@ function elegirPregunta(id, numeroOpcion = 0) {
   // Contar la respuesta
   $('respuesta-titulo').textContent = pregunta.titulo;
   $('respuesta-texto').textContent = opcion.texto;
+  $('respuesta-pie')?.remove();
+  if (opcion.pie) $('respuesta-texto').after(Object.assign(el('p', 'respuesta-pie', opcion.pie), { id: 'respuesta-pie' }));
+  $('respuesta-siguiente')?.remove();
+  const siguiente = pasoSiguiente(id);
+  if (siguiente) {
+    const b = el('button', 'boton-siguiente', `Siguiente: ${siguiente.corto} ›`);
+    b.id = 'respuesta-siguiente';
+    b.addEventListener('click', () => elegirPregunta(siguiente.id));
+    $('respuesta').append(b);
+  }
   const opciones = $('respuesta-opciones');
   opciones.replaceChildren();
   opciones.hidden = pregunta.opciones.length < 2;
@@ -1948,27 +2019,38 @@ function elegirPregunta(id, numeroOpcion = 0) {
   $('respuesta').classList.toggle('con-anos', !!opcion.comparar);
 
   // Opciones con fichas propias («vista»): la ficha ocupa el lugar de la tarjeta de respuesta y mueve el mapa
-  if (opcion.vista && seguimiento) { seguimiento.abrir(opcion.vista, 1); return; }
-  quitarParadas();
+  quitarParadas(); // también al pasar a una hoja (por ejemplo, del agua a Alumbrera)
+  if (opcion.vista && seguimiento) { verCartelesFijos(); seguimiento.abrir(opcion.vista, 1); return; }
   if (typeof mapaA !== 'undefined' && mapaA) {
     ponerFondoOpcion(opcion.fondo);
     ponerCarteles(opcion.carteles);
     ponerParadas(opcion.paradas);
   }
+  verCartelesFijos();
   if (opcion.encuadre && typeof mapaA !== 'undefined' && mapaA) encuadrar(opcion.encuadre);
   else volarA(opcion.lugar, opcion.zoom);
+}
+
+// Cinco pasos en orden (Andalgalá, MODO_PASOS en preguntas.js): el que sigue a uno, o null
+const hayPasos = () => typeof MODO_PASOS !== 'undefined' && MODO_PASOS;
+function pasoSiguiente(id) {
+  if (!hayPasos()) return null;
+  const i = PREGUNTAS.findIndex((p) => p.id === id);
+  return i >= 0 && i < PREGUNTAS.length - 1 ? PREGUNTAS[i + 1] : null;
 }
 
 function armarPreguntas() {
   const barra = $('preguntas');
   const portada = $('portada-botones');
-  for (const p of PREGUNTAS) {
-    // Botón chico de arriba (siempre visible)
-    const chico = el('button', 'pregunta');
+  if (hayPasos()) { barra.classList.add('pasos'); barra.setAttribute('aria-label', 'Pasos'); }
+  for (const [i, p] of PREGUNTAS.entries()) {
+    // Botón chico de arriba (siempre visible). En modo pasos: número y nombre del paso
+    const chico = el('button', hayPasos() ? 'pregunta paso' : 'pregunta');
     chico.dataset.pregunta = p.id;
     chico.setAttribute('aria-pressed', 'false');
-    chico.setAttribute('aria-label', p.titulo);
-    chico.append(iconoPregunta(p.icono), el('span', null, p.corto));
+    chico.setAttribute('aria-label', hayPasos() ? `Paso ${i + 1}: ${p.titulo}` : p.titulo);
+    if (hayPasos()) chico.append(el('span', 'paso-numero', String(i + 1)), el('span', null, p.corto));
+    else chico.append(iconoPregunta(p.icono), el('span', null, p.corto));
     chico.addEventListener('click', () => elegirPregunta(p.id));
     barra.append(chico);
 
@@ -2038,8 +2120,30 @@ function iniciar() {
   $('ficha').addEventListener('click', (e) => { if (e.target === $('ficha')) $('ficha').close(); });
 
   actualizarTodo();
+  ponerCartelesFijos();
   // Enlace directo a una ficha (?cambio=1, ?tarjeta=1)
-  if (typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento) YakuSeguimiento.desdeEnlace();
+  const conEnlace = typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento && YakuSeguimiento.desdeEnlace();
+  // Modo pasos: la página abre en el paso 1 (o en el de ?paso=N)
+  if (!conEnlace && hayPasos()) {
+    const n = Number(new URLSearchParams(location.search).get('paso')) || 1;
+    elegirPregunta((PREGUNTAS[n - 1] || PREGUNTAS[0]).id);
+  }
+}
+
+// Carteles que quedan siempre en el mapa (por ejemplo, el del perímetro de Agua Rica)
+let verCartelesFijos = () => {};
+function ponerCartelesFijos() {
+  if (typeof CARTELES_FIJOS === 'undefined') return;
+  const fijos = CARTELES_FIJOS.map((c) => {
+    const e = el('span', c.clase || 'cartel-agua', c.texto);
+    const ancla = c.ancla || 'bottom';
+    new maplibregl.Marker({ element: e, anchor: ancla, offset: [0, ancla === 'top' ? 6 : -6] }).setLngLat(c.lugar).addTo(mapaA);
+    return [e, c.hastaZoom || 12.5];
+  });
+  // De cerca (fichas de los cambios) o con paradas sobre una línea, el cartel tapaba otros: se esconde
+  verCartelesFijos = () => fijos.forEach(([e, z]) => { e.style.display = mapaA.getZoom() < z && !paradas.length ? '' : 'none'; });
+  mapaA.on('zoomend', verCartelesFijos);
+  verCartelesFijos();
 }
 
 iniciar();
