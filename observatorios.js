@@ -32,7 +32,7 @@ const OBSERVATORIOS = [
     corto: 'Andalgalá',
     donde: 'Catamarca',
     carpeta: 'andalgala/',
-    estado: 'borrador',
+    estado: 'publicado', // publicado a pedido de Victoria, 20/12/2026
     otrosNombres: ['Catamarca', 'Agua Rica', 'Aconquija', 'Río Minas', 'Río Candado']
   }
 ];
