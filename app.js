@@ -775,7 +775,7 @@ function enlazar(a, b) {
   // El mapa de la derecha (b) solo mueve al principal cuando la persona lo arrastra: si no, al acomodarse
   // (resize, ocultarse) frenaba los viajes del mapa principal a la cuenca o a Jujuy (arreglado 10/12/2026).
   const seguir = (desde, hacia) => (e) => {
-    if (moviendo || !estado.comparando) return;
+    if (moviendo || !(estado.comparando || estado.fotosEnMapa)) return; // fotosEnMapa: antes y hoy de Andalgalá (seguimiento.js)
     if (desde === b && !e.originalEvent) return;
     moviendo = true;
     hacia.jumpTo({ center: desde.getCenter(), zoom: desde.getZoom(), bearing: desde.getBearing(), pitch: desde.getPitch() });
@@ -813,8 +813,8 @@ function armarComparar() {
 
 function actualizarMapas() {
   const comparar = estado.comparando;
-  $('mapa-b').hidden = !comparar;
-  $('comparar-linea').hidden = !comparar;
+  $('mapa-b').hidden = !comparar && !estado.fotosEnMapa;
+  $('comparar-linea').hidden = !comparar && !estado.fotosEnMapa;
 
   if (comparar) {
     if (!mapaB) {
@@ -1799,8 +1799,123 @@ function verTiempo(si) {
   document.body.classList.toggle('ver-tiempo', si);
 }
 
+// ---------------------------------------------------------------------
+// GUÍA «cómo se usa esta página» (Andalgalá, 20/12/2026). Los pasos están en recorrido.js de la cuenca (GUIA).
+// Marca una parte de la pantalla con un recuadro y la explica en un globo. No bloquea: se puede probar
+// lo que se está explicando (por ejemplo, arrastrar la línea).
+// ---------------------------------------------------------------------
+const guia = { i: -1, pasos: [] };
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function buscarElementoGuia(sel) {
+  for (const s of [].concat(sel || [])) {
+    const e = [...document.querySelectorAll(s)].find((x) => x.getClientRects().length && !x.closest('[hidden]'));
+    if (e) return e;
+  }
+  return null;
+}
+
+async function irAGuia(i, sentido = 1) {
+  const paso = GUIA[i];
+  if (!paso) return cerrarGuia();
+  guia.i = i;
+  // Abre el paso o la ficha que se explica (si ya está abierto, no lo vuelve a abrir)
+  const lugar = paso.paso ? `paso:${paso.paso}:${paso.opcion || 0}` : paso.abrir ? `ficha:${paso.abrir.join(':')}` : null;
+  if (lugar && lugar !== guia.lugar) {
+    if (paso.paso) elegirPregunta(paso.paso, paso.opcion || 0);
+    else if (typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento) YakuSeguimiento.abrir(...paso.abrir);
+    guia.lugar = lugar;
+    await esperar(900); // que se acomoden la hoja y el mapa
+  }
+  if (guia.i !== i) return; // se tocó otro botón mientras tanto
+  const elemento = paso.elemento ? buscarElementoGuia(paso.elemento) : null;
+  if (paso.elemento && !elemento) return irAGuia(i + sentido, sentido); // no está en esta pantalla: se saltea
+  // Si está dentro de la hoja, la hoja se abre y se corre hasta mostrarlo
+  const hoja = elemento && elemento.closest('.hoja-seguimiento');
+  if (hoja) { hoja.classList.remove('plegada'); elemento.scrollIntoView({ block: 'nearest' }); await esperar(80); }
+  dibujarGuia(paso, elemento);
+}
+
+function dibujarGuia(paso, elemento) {
+  const { capa, foco, globo } = guia;
+  capa.hidden = false;
+  globo.querySelector('.guia-cuenta').textContent = `${guia.i + 1} de ${GUIA.length}`;
+  globo.querySelector('h2').textContent = paso.titulo;
+  globo.querySelector('.guia-texto').textContent = paso.texto;
+  const atras = globo.querySelector('.guia-atras');
+  atras.hidden = guia.i === 0;
+  globo.querySelector('.guia-siguiente').textContent = paso.boton || 'Siguiente ›';
+  const W = window.innerWidth, H = window.innerHeight;
+  globo.style.width = Math.min(380, W - 24) + 'px';
+  capa.classList.toggle('sin-foco', !elemento);
+  if (!elemento) {
+    foco.hidden = true;
+    Object.assign(globo.style, { left: (W - globo.offsetWidth) / 2 + 'px', top: Math.max(12, (H - globo.offsetHeight) / 2) + 'px' });
+  } else {
+    const r = elemento.getBoundingClientRect();
+    const m = 6;
+    foco.hidden = false;
+    Object.assign(foco.style, { left: r.left - m + 'px', top: r.top - m + 'px', width: r.width + 2 * m + 'px', height: r.height + 2 * m + 'px' });
+    const gw = globo.offsetWidth, gh = globo.offsetHeight;
+    let left = Math.min(Math.max(12, r.left + r.width / 2 - gw / 2), W - gw - 12);
+    let top = r.bottom + m + 14; // abajo del recuadro; si no entra, arriba; si tampoco, abajo de todo
+    if (top + gh > H - 12) top = r.top - m - 14 - gh;
+    if (top < 12) top = H - gh - 12;
+    Object.assign(globo.style, { left: left + 'px', top: top + 'px' });
+  }
+  globo.querySelector('h2').focus({ preventScroll: true });
+}
+
+function cerrarGuia() {
+  guia.i = -1;
+  guia.lugar = null;
+  if (guia.capa) guia.capa.hidden = true;
+  try { localStorage.setItem('yaku-guia-' + (OBS.id || 'cuenca'), 'vista'); } catch (e) { /* sin almacenamiento */ }
+}
+
+function abrirGuia() {
+  if (!guia.capa) {
+    const capa = el('div', 'guia');
+    capa.hidden = true;
+    const foco = el('div', 'guia-foco');
+    const globo = el('section', 'guia-globo');
+    globo.setAttribute('role', 'dialog');
+    globo.setAttribute('aria-label', 'Cómo se usa esta página');
+    const cuenta = el('p', 'guia-cuenta');
+    const titulo = el('h2');
+    titulo.tabIndex = -1;
+    const texto = el('p', 'guia-texto');
+    const fila = el('div', 'guia-botones');
+    const atras = el('button', 'guia-atras', '‹ Atrás');
+    const sig = el('button', 'guia-siguiente', 'Siguiente ›');
+    const salir = el('button', 'guia-salir', 'Salir');
+    for (const b of [atras, sig, salir]) b.type = 'button';
+    atras.addEventListener('click', () => irAGuia(Math.max(0, guia.i - 1), -1));
+    sig.addEventListener('click', () => (guia.i >= GUIA.length - 1 ? cerrarGuia() : irAGuia(guia.i + 1, 1)));
+    salir.addEventListener('click', cerrarGuia);
+    fila.append(atras, sig);
+    globo.append(cuenta, salir, titulo, texto, fila);
+    capa.append(foco, globo);
+    document.body.append(capa);
+    Object.assign(guia, { capa, foco, globo });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && guia.i >= 0) cerrarGuia(); });
+    window.addEventListener('resize', () => { if (guia.i >= 0) dibujarGuia(GUIA[guia.i], GUIA[guia.i].elemento ? buscarElementoGuia(GUIA[guia.i].elemento) : null); });
+  }
+  $('panel').classList.remove('abierto');
+  irAGuia(0);
+}
+
+// La primera vez que alguien entra, la guía se ofrece sola (una vez por navegador)
+function ofrecerGuia() {
+  if (typeof GUIA === 'undefined') return;
+  let vista = false;
+  try { vista = localStorage.getItem('yaku-guia-' + (OBS.id || 'cuenca')) === 'vista'; } catch (e) { /* sin almacenamiento */ }
+  if (!vista && !new URLSearchParams(location.search).has('singuia')) setTimeout(abrirGuia, 900);
+}
+
 function armarRecorrido() {
-  $('boton-recorrido').addEventListener('click', () => abrirRecorrido(true));
+  // Con GUIA (Andalgalá), «Recorrido» explica cómo se usa la página; si no, el recorrido por el mapa de siempre
+  $('boton-recorrido').addEventListener('click', () => (typeof GUIA !== 'undefined' ? abrirGuia() : abrirRecorrido(true)));
   $('paso-cerrar').addEventListener('click', () => abrirRecorrido(false));
   $('paso-plegar').addEventListener('click', () => plegar($('recorrido'), $('paso-plegar'), 'plegado'));
   $('paso-anterior').addEventListener('click', () => irAPaso(Math.max(0, estado.paso - 1)));
@@ -2111,6 +2226,7 @@ function sinMapaConPasos(error) {
     const n = Number(new URLSearchParams(location.search).get('paso')) || 1;
     elegirPregunta((PREGUNTAS[n - 1] || PREGUNTAS[0]).id);
   }
+  ofrecerGuia();
 }
 
 function armarPreguntas() {
@@ -2138,7 +2254,7 @@ function armarPreguntas() {
     portada.append(grande);
   }
   $('portada-cerrar').addEventListener('click', () => { $('portada').hidden = true; });
-  $('portada-recorrido').addEventListener('click', () => { $('portada').hidden = true; abrirRecorrido(true); });
+  $('portada-recorrido').addEventListener('click', () => { $('portada').hidden = true; if (typeof GUIA !== 'undefined') abrirGuia(); else abrirRecorrido(true); });
   $('respuesta-cerrar').addEventListener('click', () => { $('respuesta').hidden = true; });
   // Plegar: deja solo el título para ver más mapa (tocar el título o la flecha)
   const plegarRespuesta = () => plegar($('respuesta'), $('respuesta-plegar'), 'plegada');
@@ -2204,6 +2320,7 @@ function iniciar() {
     const n = Number(new URLSearchParams(location.search).get('paso')) || 1;
     elegirPregunta((PREGUNTAS[n - 1] || PREGUNTAS[0]).id);
   }
+  ofrecerGuia();
 }
 
 // Carteles que quedan siempre en el mapa (por ejemplo, el del perímetro de Agua Rica)
@@ -2217,7 +2334,7 @@ function ponerCartelesFijos() {
     return [e, c.hastaZoom || 12.5];
   });
   // De cerca (fichas de los cambios) o con paradas sobre una línea, el cartel tapaba otros: se esconde
-  verCartelesFijos = () => fijos.forEach(([e, z]) => { e.style.display = mapaA.getZoom() < z && !paradas.length ? '' : 'none'; });
+  verCartelesFijos = () => fijos.forEach(([e, z]) => { e.style.display = mapaA.getZoom() < z && !paradas.length && !estado.fotosEnMapa ? '' : 'none'; });
   mapaA.on('zoomend', verCartelesFijos);
   verCartelesFijos();
 }

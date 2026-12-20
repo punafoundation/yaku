@@ -180,7 +180,7 @@ const YakuSeguimiento = (() => {
       crear('p', 'paso-actual', pasoTexto('panorama')),
       crear('h2', 'titulo-hoja', '¿Qué es Agua Rica y cuánto ocupa?'),
       crear('p', 'frase-hoja', 'Agua Rica ocupa casi 17.000 hectáreas en las nacientes del agua de Andalgalá. Así estaba el cerro antes y así está hoy.'),
-      comparador({
+      hayFotosMapa() ? controlesFotos({ boton: 'Hoy en detalle' }) : comparador({
         ...P, despues: { ...P.despues, nombre: 'Hoy' },
         dibujo: poligono(P.perimetro, 'perimetro-sombra') + poligono(P.perimetro, 'perimetro') + poligono(P.detalle.caja, 'caja-detalle'),
         etiquetas: [cartel],
@@ -224,7 +224,7 @@ const YakuSeguimiento = (() => {
       crear('p', 'paso-actual', pasoTexto('alumbrera')),
       crear('h2', 'titulo-hoja', '¿Qué dejó la minería en Alumbrera?'),
       crear('p', 'frase-hoja', 'Bajo de la Alumbrera fue una mina a cielo abierto, a unos 30 kilómetros al oeste de Agua Rica. Así estaba antes y así está hoy.'),
-      comparador({ ...A, despues: { ...A.despues, nombre: 'Hoy' }, dibujo, etiquetas }),
+      hayFotosMapa() ? controlesFotos() : comparador({ ...A, despues: { ...A.despues, nombre: 'Hoy' }, dibujo, etiquetas }),
       bloque('ve', null, 'El tajo y el dique de colas que dejó la mina entre 1987 y 2026.'),
       bloque('doc', null, 'Agua Rica planea usar la planta de Alumbrera, con un túnel para llevar el mineral (resolución 1000/2024).', ['Resolución 1000 de 2024, hoja 2']),
       bloque('falta', null, 'El borde exacto del tajo: el recuadro está marcado mirando la imagen y es aproximado.'),
@@ -286,7 +286,7 @@ const YakuSeguimiento = (() => {
     aviso.setAttribute('aria-live', 'polite');
     const acciones = crear('div', 'acciones-hoja');
     acciones.append(
-      hayMapa() ? boton('Ver en el mapa', 'principal', () => verEnMapa(c.n)) : '', // sin mapa (sin WebGL) no va
+      hayMapa() && !(hayFotosMapa() && FOTOS_MAPA.cambios[c.n]) ? boton('Ver en el mapa', 'principal', () => verEnMapa(c.n)) : '', // sin mapa no va; con las fotos en el mapa, tampoco
       c.tarjeta ? boton('¿Qué dijo la empresa?', '', () => abrir('tarjeta', c.tarjeta)) : '',
       boton('Compartir', '', () => compartir(sinMarcas(c.titulo), sinMarcas(c.seVe), sinMarcas(c.falta), enlace('cambio', c.n), aviso))
     );
@@ -298,7 +298,7 @@ const YakuSeguimiento = (() => {
     return [
       navegacion('cambio', c.n, CAMBIOS_TOTAL, (k) => abrir('cambio', k)),
       conPalabras('h2', c.titulo, 'titulo-hoja'),
-      comparador(c),
+      hayFotosMapa() && FOTOS_MAPA.cambios[c.n] ? controlesFotos() : comparador(c),
       bloque('ve', null, c.seVe),
       bloque('doc', null, c.documento.texto, c.documento.fuentes),
       bloque('falta', null, c.falta),
@@ -339,6 +339,229 @@ const YakuSeguimiento = (() => {
     partes.push(preguntar, acciones, aviso, botonSiguiente('papeles'), pie());
     return partes;
   }
+
+  // ---- Antes y hoy en el mapa grande (pedido de Victoria, 20/12/2026) ----
+  // Con mapa, las fotos van sobre el mapa entero: la de antes en el mapa de la izquierda y la de hoy en el de
+  // la derecha, con la línea blanca que se arrastra (la misma de Salinas Grandes). En la hoja quedan los textos
+  // y los botones «Antes», «Comparar» y «Hoy». Sin mapa (sin WebGL) sigue el comparador chico de siempre.
+  const hayFotosMapa = () => hayMapa() && typeof FOTOS_MAPA !== 'undefined' && typeof crearMapa === 'function';
+  let fotos = null;
+
+  // Un punto de la imagen (en píxeles) pasado a longitud y latitud, con las cuatro esquinas de la foto
+  function pxALugar(x, y, ancho, alto, esq) {
+    const u = x / ancho, v = y / alto;
+    const arriba = [esq[0][0] + (esq[1][0] - esq[0][0]) * u, esq[0][1] + (esq[1][1] - esq[0][1]) * u];
+    const abajo = [esq[3][0] + (esq[2][0] - esq[3][0]) * u, esq[3][1] + (esq[2][1] - esq[3][1]) * u];
+    return [arriba[0] + (abajo[0] - arriba[0]) * v, arriba[1] + (abajo[1] - arriba[1]) * v];
+  }
+  const anillo = (esq) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...esq, esq[0]]] } });
+  const cuando = (mapa, fn) => (mapa === mapaA ? (mapaA.arrancado ? fn() : mapaA.once('load', () => setTimeout(fn, 0))) : (mapa.isStyleLoaded() ? fn() : mapa.once('load', fn)));
+
+  function mapaDerecho() {
+    estado.fotosEnMapa = true;
+    if (!mapaB) {
+      mapaB = crearMapa('mapa-b');
+      enlazar(mapaA, mapaB);
+    }
+    document.getElementById('mapa-b').hidden = false;
+    document.getElementById('comparar-linea').hidden = false;
+    mapaB.resize();
+    mapaB.jumpTo({ center: mapaA.getCenter(), zoom: mapaA.getZoom(), bearing: 0, pitch: 0 });
+    return mapaB;
+  }
+
+  // Dónde va la línea: en el medio de la parte del mapa que no tapa la hoja
+  function lineaAlMedio() {
+    const caja = document.getElementById('mapas').getBoundingClientRect();
+    const r = hoja.getBoundingClientRect();
+    const tapa = window.innerWidth >= 700 && !hoja.hidden ? Math.max(0, r.right - caja.left) : 0;
+    moverLinea((tapa + caja.width) / 2 / caja.width);
+  }
+  function moverLinea(p) {
+    estado.posicion = p;
+    ubicarLinea();
+    if (fotos) fotos.botones?.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pos === (p >= 1 ? 'antes' : p <= 0 ? 'hoy' : 'medio'))));
+  }
+
+  function agregarFoto(mapa, id, url, esquinas) {
+    cuando(mapa, () => {
+      if (!fotos || mapa.getSource(id)) return;
+      mapa.addSource(id, { type: 'image', url, coordinates: esquinas });
+      const debajo = mapa.getLayer('nombres') ? 'nombres' : mapa.getStyle().layers.find((l) => !l.id.startsWith('fondo-'))?.id;
+      mapa.addLayer({ id, type: 'raster', source: id, paint: { 'raster-fade-duration': 0 } }, debajo);
+      fotos.capas.push([mapa, id]);
+    });
+  }
+  function agregarLinea(mapa, id, geo, paint) {
+    cuando(mapa, () => {
+      if (!fotos || mapa.getSource(id)) return;
+      mapa.addSource(id, { type: 'geojson', data: geo });
+      mapa.addLayer({ id: id + '-sombra', type: 'line', source: id, paint: { 'line-color': '#13283d', 'line-width': (paint['line-width'] || 3) + 3, 'line-opacity': 0.55 } });
+      mapa.addLayer({ id, type: 'line', source: id, paint });
+      fotos.capas.push([mapa, id + '-sombra'], [mapa, id]);
+    });
+  }
+  // Las capas del mapa de la izquierda que también van en el de la derecha (perímetro, trazos de los cambios)
+  function copiarCapas(prefijos) {
+    const copiar = () => cuando(mapaB, () => {
+      if (!fotos) return;
+      const st = mapaA.getStyle();
+      for (const l of st.layers) {
+        if (!prefijos.some((p) => l.id === p || l.id.startsWith(p + '-'))) continue;
+        if (!mapaB.getSource(l.source)) mapaB.addSource(l.source, st.sources[l.source]);
+        if (!mapaB.getLayer(l.id)) { mapaB.addLayer(l); fotos.capas.push([mapaB, l.id]); }
+      }
+      mostrarTrazo();
+    });
+    cuando(mapaA, copiar);
+    mapaA.once('idle', copiar); // el perímetro y los trazos a veces se agregan un momento después
+  }
+  // Un cartel en los dos mapas: cada mitad muestra el suyo, así se lee de los dos lados de la línea
+  // Los carteles van en una capa encima de los dos mapas: la línea no los corta
+  function cartelDoble(lugar, texto, clase, ancla = 'bottom') {
+    if (!fotos.capaCarteles) {
+      fotos.capaCarteles = crear('div', 'carteles-fotos');
+      document.getElementById('mapas').append(fotos.capaCarteles);
+      fotos.ubicar = () => fotos && fotos.lista.forEach(([e, l]) => {
+        const p = mapaA.project(l);
+        e.style.left = p.x + 'px';
+        e.style.top = p.y + 'px';
+      });
+      fotos.lista = [];
+      mapaA.on('move', fotos.ubicar);
+      mapaA.on('resize', fotos.ubicar);
+    }
+    const e = crear('span', clase + ' ancla-' + ancla, texto);
+    fotos.capaCarteles.append(e);
+    fotos.lista.push([e, lugar]);
+    fotos.ubicar();
+  }
+
+  function quitarFotos() {
+    if (!fotos) return;
+    for (const [mapa, id] of fotos.capas.reverse()) {
+      if (mapa.getLayer(id)) mapa.removeLayer(id);
+      if (mapa.getSource(id) && !mapa.getStyle().layers.some((l) => l.source === id)) mapa.removeSource(id);
+    }
+    fotos.carteles.forEach((m) => m.remove());
+    if (fotos.capaCarteles) { fotos.capaCarteles.remove(); mapaA.off('move', fotos.ubicar); mapaA.off('resize', fotos.ubicar); }
+    document.body.classList.remove('fotos-en-mapa');
+    for (const id of ['fondo-cambios', 'fondo-detalle']) if (mapaA.getLayer(id)) mapaA.setLayoutProperty(id, 'visibility', 'visible');
+    fotos = null;
+    estado.fotosEnMapa = false;
+    if (typeof verCartelesFijos === 'function') verCartelesFijos();
+    if (!estado.comparando) {
+      document.getElementById('mapa-b').hidden = true;
+      document.getElementById('comparar-linea').hidden = true;
+    }
+  }
+
+  // Pone las dos fotos en el mapa. cfg: { antes:{url,esquinas,texto}, hoy:{url,esquinas,texto}, cajas:[{esquinas,texto}], detalle }
+  function ponerFotos(cfg) {
+    if (!hayFotosMapa()) return;
+    quitarFotos();
+    fotos = { capas: [], carteles: [], cfg };
+    mapaDerecho();
+    document.getElementById('etiqueta-a').textContent = cfg.antes.texto;
+    document.getElementById('etiqueta-b').textContent = cfg.hoy.texto;
+    for (const id of ['fondo-cambios', 'fondo-detalle']) if (mapaA.getLayer(id)) mapaA.setLayoutProperty(id, 'visibility', 'none');
+    agregarFoto(mapaA, 'foto-antes', cfg.antes.url, cfg.antes.esquinas);
+    agregarFoto(mapaB, 'foto-hoy', cfg.hoy.url, cfg.hoy.esquinas);
+    copiarCapas([...(typeof CAPAS_SIEMPRE !== 'undefined' ? CAPAS_SIEMPRE : []), 'cambios', 'cambios-fondo']);
+    for (const [i, c] of (cfg.cajas || []).entries()) {
+      for (const mapa of [mapaA, mapaB]) agregarLinea(mapa, 'foto-caja-' + i, anillo(c.esquinas), { 'line-color': c.color || '#ffd21f', 'line-width': 3, ...(c.punteada ? { 'line-dasharray': [2, 1.5] } : {}) });
+      if (c.texto) {
+        const norte = c.esquinas.reduce((a, b) => (b[1] > a[1] ? b : a));
+        cartelDoble([(c.esquinas[0][0] + c.esquinas[1][0]) / 2, norte[1]], c.texto, 'cartel-foto-mapa');
+      }
+    }
+    // Los carteles fijos (el del perímetro) pasan a la capa de encima; los del mapa se esconden
+    if (cfg.cartelesFijos && typeof CARTELES_FIJOS !== 'undefined') {
+      for (const c of CARTELES_FIJOS) cartelDoble(c.lugar, c.texto, c.clase || 'cartel-agua', c.ancla || 'bottom');
+    }
+    if (typeof verCartelesFijos === 'function') verCartelesFijos();
+    document.body.classList.add('fotos-en-mapa');
+    requestAnimationFrame(lineaAlMedio);
+  }
+
+  // «Hoy en detalle»: la foto de 10 m encima de la de hoy, y el mapa se acerca a esa zona
+  function verDetalleMapa(si, boton) {
+    if (!fotos || !fotos.cfg.detalle) return;
+    const d = fotos.cfg.detalle;
+    boton.setAttribute('aria-pressed', String(si));
+    boton.textContent = si ? 'Ver todo el perímetro' : d.boton;
+    document.getElementById('etiqueta-b').textContent = si ? d.texto : fotos.cfg.hoy.texto;
+    if (si) agregarFoto(mapaB, 'foto-detalle', d.url, d.esquinas);
+    else {
+      fotos.capas = fotos.capas.filter(([m, id]) => !(m === mapaB && id === 'foto-detalle'));
+      if (mapaB.getLayer('foto-detalle')) { mapaB.removeLayer('foto-detalle'); mapaB.removeSource('foto-detalle'); }
+    }
+    encuadrar(si ? d.esquinas : fotos.cfg.encuadre);
+    if (window.innerWidth < 700) hoja.classList.add('plegada');
+  }
+
+  // El encuadre deja libre la parte que tapa la hoja (abajo en el celular, a la izquierda en la compu)
+  function encuadrar(esq, suave = true) {
+    const xs = esq.map((p) => p[0]), ys = esq.map((p) => p[1]);
+    const lim = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+    const celular = window.innerWidth < 700;
+    const altoMapa = mapaA.getContainer().clientHeight;
+    const tapa = hoja.hidden ? 0 : hoja.classList.contains('plegada') ? 70 : Math.min(hoja.offsetHeight, altoMapa - 160);
+    const padding = celular ? { top: 56, bottom: tapa + 16, left: 16, right: 16 } : { top: 70, bottom: 40, left: hoja.offsetWidth + 50, right: 50 };
+    const reducir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try { mapaA.fitBounds(lim, { padding, duration: suave && !reducir ? 900 : 0 }); } catch (e) { /* la hoja tapa casi todo */ }
+  }
+
+  // En la hoja, en lugar del comparador chico: cómo se usa la línea y los botones
+  function controlesFotos(detalle) {
+    const caja = crear('div', 'controles-fotos');
+    const ayuda = crear('p', 'ayuda-linea');
+    ayuda.append(crear('span', 'icono-linea', '◂▸'), 'Arrastrá la línea blanca del mapa. A la izquierda, antes. A la derecha, hoy.');
+    ayuda.querySelector('.icono-linea').setAttribute('aria-hidden', 'true');
+    const fila = crear('div', 'comparador-botones');
+    fila.setAttribute('role', 'group');
+    fila.setAttribute('aria-label', 'Qué foto ver en el mapa');
+    const bs = [['Antes', 'antes', 1], ['Comparar', 'medio', null], ['Hoy', 'hoy', 0]].map(([t, pos, p]) => {
+      const b = boton(t, '', () => (p == null ? lineaAlMedio() : moverLinea(p)));
+      b.dataset.pos = pos;
+      b.setAttribute('aria-pressed', String(pos === 'medio'));
+      return b;
+    });
+    fila.append(...bs);
+    caja.append(ayuda, fila);
+    if (detalle) {
+      const b = boton(detalle.boton, 'boton-detalle', () => verDetalleMapa(b.getAttribute('aria-pressed') !== 'true', b));
+      b.setAttribute('aria-pressed', 'false');
+      caja.append(b);
+    }
+    if (window.innerWidth < 700) caja.append(boton('Ver el mapa entero', 'principal', () => hoja.classList.add('plegada')));
+    requestAnimationFrame(() => { if (fotos) fotos.botones = bs; });
+    return caja;
+  }
+  const cajasDePx = (lista, ancho, alto, esq) => lista.map((c) => ({
+    texto: c.texto, esquinas: c.puntos.split(' ').map((s) => s.split(',').map(Number)).map(([x, y]) => pxALugar(x, y, ancho, alto, esq))
+  }));
+  const FOTOS_PASO = {
+    panorama: () => ({
+      antes: { url: PANORAMA.antes.imagen, esquinas: FOTOS_MAPA.panorama, texto: 'Antes · ' + PANORAMA.antes.año },
+      hoy: { url: PANORAMA.despues.imagen, esquinas: FOTOS_MAPA.panorama, texto: 'Hoy · ' + PANORAMA.despues.año },
+      cajas: [{ esquinas: FOTOS_MAPA.detalle, color: '#ffffff', punteada: true }],
+      detalle: { url: PANORAMA.detalle.imagen, esquinas: FOTOS_MAPA.detalle, boton: 'Hoy en detalle', texto: 'Hoy en detalle · ' + PANORAMA.detalle.fecha },
+      cartelesFijos: true,
+      encuadre: FOTOS_MAPA.panorama
+    }),
+    alumbrera: () => ({
+      antes: { url: ALUMBRERA.antes.imagen, esquinas: FOTOS_MAPA.alumbrera, texto: 'Antes · ' + ALUMBRERA.antes.año },
+      hoy: { url: ALUMBRERA.despues.imagen, esquinas: FOTOS_MAPA.alumbrera, texto: 'Hoy · ' + ALUMBRERA.despues.año },
+      cajas: cajasDePx(ALUMBRERA.cajas, ALUMBRERA.ancho, ALUMBRERA.alto, FOTOS_MAPA.alumbrera),
+      encuadre: FOTOS_MAPA.alumbrera
+    }),
+    cambio: (c) => ({
+      antes: { url: c.antes.imagen, esquinas: FOTOS_MAPA.cambios[c.n], texto: 'Antes · ' + c.antes.fecha },
+      hoy: { url: c.despues.imagen, esquinas: FOTOS_MAPA.cambios[c.n], texto: 'Después · ' + c.despues.fecha },
+      encuadre: FOTOS_MAPA.cambios[c.n]
+    })
+  };
 
   // ---- Vista del mapa para fichas y tarjetas ----
   // Solo los cambios (sin límites de cuencas ni ríos), sobre la imagen «después» de cada cambio, con la fecha
@@ -450,6 +673,7 @@ const YakuSeguimiento = (() => {
       mapaA.addSource('fondo-cambios', { type: 'image', url: f.url, coordinates: f.esquinas });
       const debajo = mapaA.getStyle().layers.find((l) => !l.id.startsWith('fondo-'));
       mapaA.addLayer({ id: 'fondo-cambios', type: 'raster', source: 'fondo-cambios' }, debajo ? debajo.id : undefined);
+      if (fotos) mapaA.setLayoutProperty('fondo-cambios', 'visibility', 'none'); // con antes y hoy en el mapa, este fondo de 2026 no va
       vistaMapa.fondo = clave;
     };
     if (mapaA.arrancado) poner(); else mapaA.once('load', poner);
@@ -466,23 +690,28 @@ const YakuSeguimiento = (() => {
       mapaA.addSource('fondo-detalle', { type: 'image', url: d.url, coordinates: d.esquinas });
       const debajo = mapaA.getStyle().layers.find((l) => !l.id.startsWith('fondo-'));
       mapaA.addLayer({ id: 'fondo-detalle', type: 'raster', source: 'fondo-detalle' }, debajo ? debajo.id : undefined);
+      if (fotos) mapaA.setLayoutProperty('fondo-detalle', 'visibility', 'none'); // con antes y hoy en el mapa, este fondo de 2026 no va
     };
     if (mapaA.arrancado) poner(); else mapaA.once('load', poner);
   }
 
   // Mostrar u ocultar el trazo y los carteles (la fecha queda siempre)
   function mostrarTrazo() {
+    if (!vistaMapa) return;
     const ver = !vistaMapa.oculto;
     vistaMapa.boton.textContent = ver ? 'Ocultar el trazo' : 'Mostrar el trazo';
     vistaMapa.boton.setAttribute('aria-pressed', String(!ver));
     vistaMapa.carteles.forEach((m) => { m.getElement().style.visibility = ver ? '' : 'hidden'; });
     const aplicar = () => {
-      for (const id of ['cambios', 'cambios-fondo', 'pozos-res1000']) if (mapaA.getLayer(id)) mapaA.setLayoutProperty(id, 'visibility', ver ? 'visible' : 'none');
+      for (const m of [mapaA, fotos && mapaB].filter(Boolean)) {
+        for (const id of ['cambios', 'cambios-fondo', 'pozos-res1000']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', ver ? 'visible' : 'none');
+      }
     };
     if (mapaA.arrancado) aplicar(); else mapaA.once('load', () => setTimeout(aplicar, 0));
   }
 
   function sacarVistaMapa() {
+    if (hayMapa()) quitarFotos();
     if (!vistaMapa) return;
     vistaMapa.carteles.forEach((m) => m.remove());
     vistaMapa.caja.remove();
@@ -535,6 +764,7 @@ const YakuSeguimiento = (() => {
     sacarVistaMapa();
     actual = { tipo, n: 0 };
     hoja.classList.remove('plegada');
+    hoja.classList.toggle('con-fotos', !!hayFotosMapa());
     hoja.replaceChildren(...HOJAS_PASO[tipo]().filter(Boolean));
     const franja = boton('', 'franja-plegada', () => { hoja.classList.remove('plegada'); });
     franja.append(crear('span', null, pasoTexto(tipo)), crear('b', null, ' · Ver'));
@@ -544,7 +774,11 @@ const YakuSeguimiento = (() => {
     document.getElementById('portada').hidden = true;
     const r = document.getElementById('respuesta'); if (r) r.hidden = true;
     if (typeof marcarPregunta === 'function') marcarPregunta(tipo);
-    if (hayMapa()) {
+    if (hayFotosMapa()) {
+      const cfg = FOTOS_PASO[tipo]();
+      ponerFotos(cfg);
+      encuadrar(cfg.encuadre, false);
+    } else if (hayMapa()) {
       const lim = tipo === 'alumbrera'
         ? [[ALUMBRERA.limites[0][0], -27.46], [-66.23, ALUMBRERA.limites[1][1]]] // Alumbrera y Agua Rica juntas
         : [[-66.3675, -27.4477], [-66.2409, -27.2764]];
@@ -566,6 +800,7 @@ const YakuSeguimiento = (() => {
     if (!buscar(tipo, n)) return;
     actual = { tipo, n };
     hoja.classList.remove('plegada');
+    hoja.classList.toggle('con-fotos', tipo === 'cambio' && !!hayFotosMapa());
     hoja.replaceChildren(...(tipo === 'cambio' ? fichaCambio(n) : tarjeta(n)).filter(Boolean));
     // Plegada: una franja con el título para volver a abrir la ficha
     const franja = boton('', 'franja-plegada', () => { hoja.classList.remove('plegada'); });
@@ -576,8 +811,15 @@ const YakuSeguimiento = (() => {
     document.getElementById('portada').hidden = true;
     const r = document.getElementById('respuesta'); if (r) r.hidden = true;
     prepararMapa(tipo, n);
-    if (tipo === 'cambio') volar(n);
-    else if (buscar('tarjeta', n).cambio) volar(buscar('tarjeta', n).cambio);
+    if (tipo === 'cambio' && hayFotosMapa() && FOTOS_MAPA.cambios[n]) {
+      const cfg = FOTOS_PASO.cambio(buscar('cambio', n));
+      ponerFotos(cfg);
+      encuadrar(cfg.encuadre);
+    } else if (tipo === 'cambio') { if (hayMapa()) quitarFotos(); volar(n); }
+    else if (hayMapa()) quitarFotos();
+    if (tipo !== 'cambio') {
+      if (buscar('tarjeta', n).cambio) volar(buscar('tarjeta', n).cambio);
+    }
     hoja.querySelector('h2')?.setAttribute('tabindex', '-1');
     hoja.querySelector('h2')?.focus({ preventScroll: true });
     history.replaceState(null, '', conBorrador(`?${tipo}=${n}`));
