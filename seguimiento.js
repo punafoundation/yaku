@@ -252,6 +252,12 @@ const YakuSeguimiento = (() => {
     return nav;
   }
 
+  // Dirección de la página sin perder la vista previa (?borrador=1)
+  const conBorrador = (q) => {
+    const b = new URLSearchParams(location.search).has('borrador');
+    return q ? q + (b ? '&borrador=1' : '') : location.pathname + (b ? '?borrador=1' : '');
+  };
+
   const buscar = (tipo, n) => (tipo === 'cambio' ? CAMBIOS : TARJETAS).find((x) => x.n === n);
 
   function enlace(tipo, n) {
@@ -551,7 +557,7 @@ const YakuSeguimiento = (() => {
     }
     hoja.querySelector('h2')?.setAttribute('tabindex', '-1');
     hoja.querySelector('h2')?.focus({ preventScroll: true });
-    history.replaceState(null, '', `?paso=${tipo === 'panorama' ? 1 : PREGUNTAS.findIndex((p) => p.id === tipo) + 1}`);
+    history.replaceState(null, '', conBorrador(`?paso=${tipo === 'panorama' ? 1 : PREGUNTAS.findIndex((p) => p.id === tipo) + 1}`));
   }
 
   function abrir(tipo, n = 1) {
@@ -574,14 +580,14 @@ const YakuSeguimiento = (() => {
     else if (buscar('tarjeta', n).cambio) volar(buscar('tarjeta', n).cambio);
     hoja.querySelector('h2')?.setAttribute('tabindex', '-1');
     hoja.querySelector('h2')?.focus({ preventScroll: true });
-    history.replaceState(null, '', `?${tipo}=${n}`);
+    history.replaceState(null, '', conBorrador(`?${tipo}=${n}`));
   }
 
   function cerrar() {
     if (!hoja) return;
     hoja.hidden = true;
     sacarVistaMapa();
-    if (actual) history.replaceState(null, '', location.pathname);
+    if (actual) history.replaceState(null, '', conBorrador(''));
     actual = null;
   }
 
