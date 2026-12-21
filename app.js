@@ -548,6 +548,7 @@ function armarPanel() {
       texto.htmlFor = interruptor.id;
       texto.append(el('span', 'nombre', capa.nombre), el('span', 'frase', capa.frase));
       if (capa.proximamente) texto.append(el('span', 'etiqueta-proxima', 'Próximamente'));
+      if (capa.borrador) texto.append(el('span', 'etiqueta-borrador', 'Borrador'));
 
       const info = el('button', 'boton-info', '?');
       info.setAttribute('aria-label', '¿Qué muestra ' + capa.nombre + '?');
@@ -908,10 +909,16 @@ function graficoFirmas(usadas) {
   return caja;
 }
 
-function abrirFichaCapa(capa) {
+function abrirFichaCapa(capa, esteLugar) {
   const i = capa.info || {};
   const partes = [];
   if (capa.proximamente) partes.push(seccion('Estado', 'Esta capa todavía no tiene datos. Está en preparación.', 'cuidado'));
+  if (esteLugar) partes.push(seccion('Este lugar', esteLugar));
+  if (i.cartel) partes.push(el('p', 'cartel-ficha', i.cartel));
+  // Fichas con las marcas de siempre: ● Se ve · ■ Qué dicen los papeles · ○ Falta confirmar
+  if (i.seVe) partes.push(seccion('● Se ve', i.seVe));
+  if (i.papeles) partes.push(seccion('■ Qué dicen los papeles', i.papeles));
+  if (i.falta) partes.push(seccion('○ Falta confirmar', i.falta, 'cuidado'));
   if (i.que) partes.push(seccion('Qué muestra', i.que));
   if (i.como) partes.push(seccion('Cómo lo ve el satélite', i.como, 'atlas'));
   if (capa.firmas) partes.push(graficoFirmas(capa.firmas));
@@ -922,6 +929,7 @@ function abrirFichaCapa(capa) {
     partes.push(seccion('Años', años));
   }
   if (i.cuidado) partes.push(seccion('Para tener en cuenta', i.cuidado, 'cuidado'));
+  if (i.comoLoSabemos) partes.push(seccionLista('Cómo lo sabemos', i.comoLoSabemos));
   if (i.fuente) partes.push(seccion('De dónde salen los datos', i.fuente, 'fuente'));
   abrirFicha(capa.nombre, partes);
 }
@@ -2273,6 +2281,67 @@ function actualizarTodo() {
   marcarPrendidas();
   armarTarjeta();
   actualizarMapas();
+  verCartelesCapas();
+}
+
+// ---------------------------------------------------------------------
+// Capas de imagen que se tocan (por ejemplo, «Ambiente periglacial probable», 20/12/2026):
+//   cartel:     { lugar: [lon, lat], texto, ancla, noCon } — cartel en el mapa mientras la capa está prendida
+//   clicImagen: { 'r,g,b': 'texto' } — al tocar un punto pintado se abre la ficha con lo que dice ese color
+// La imagen está en Web Mercator (capa.imagen.limites = oeste, sur, este, norte), así se ubica el punto.
+// ---------------------------------------------------------------------
+const cartelesCapas = {};
+function verCartelesCapas() {
+  if (!mapaA) return;
+  for (const capa of CAPAS) {
+    if (!capa.cartel) continue;
+    // noCon: capas que ya llevan sus propios carteles; si están prendidas, este se esconde para no pisarlos
+    const ver = estado.prendidas.has(capa.id) && !(capa.cartel.noCon || []).some((id) => estado.prendidas.has(id));
+    if (ver && !cartelesCapas[capa.id]) {
+      const e = el('span', 'cartel-capa', capa.cartel.texto);
+      const ancla = capa.cartel.ancla || 'bottom';
+      cartelesCapas[capa.id] = new maplibregl.Marker({ element: e, anchor: ancla, offset: [0, ancla === 'top' ? 8 : -8] }).setLngLat(capa.cartel.lugar).addTo(mapaA);
+    } else if (!ver && cartelesCapas[capa.id]) {
+      cartelesCapas[capa.id].remove();
+      delete cartelesCapas[capa.id];
+    }
+  }
+}
+const pixelesCapas = {};
+function colorEn(capa, lngLat) {
+  const p = pixelesCapas[capa.id];
+  if (!p || !p.listo) return null;
+  const [o, s, e, n] = capa.imagen.limites;
+  const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const x = Math.floor(((lngLat.lng - o) / (e - o)) * p.ancho);
+  const y = Math.floor(((merc(n) - merc(lngLat.lat)) / (merc(n) - merc(s))) * p.alto);
+  if (x < 0 || y < 0 || x >= p.ancho || y >= p.alto) return null;
+  const d = p.ctx.getImageData(x, y, 1, 1).data;
+  return d[3] > 0 ? `${d[0]},${d[1]},${d[2]}` : null;
+}
+function armarClicImagenes() {
+  for (const capa of CAPAS) {
+    if (!capa.clicImagen) continue;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      pixelesCapas[capa.id] = { ctx, ancho: c.width, alto: c.height, listo: true };
+    };
+    img.src = urlDe(capa, estado.año);
+  }
+  mapaA.on('click', (e) => {
+    // Si se tocó otra cosa (un glaciar, una vega, un número), manda esa
+    const otras = mapaA.queryRenderedFeatures(e.point).filter((f) => f.layer.type !== 'raster' && f.layer.type !== 'background' && !f.layer.id.startsWith('perimetro'));
+    if (otras.length) return;
+    for (const capa of CAPAS) {
+      if (!capa.clicImagen || !estado.prendidas.has(capa.id)) continue;
+      const color = colorEn(capa, e.lngLat);
+      if (color && capa.clicImagen[color]) return abrirFichaCapa(capa, capa.clicImagen[color]);
+    }
+  });
 }
 
 // Si el navegador no puede dibujar mapas (sin WebGL, o MapLibre no cargó), se avisa en la portada
@@ -2313,6 +2382,7 @@ function iniciar() {
 
   actualizarTodo();
   ponerCartelesFijos();
+  armarClicImagenes();
   // Enlace directo a una ficha (?cambio=1, ?tarjeta=1)
   const conEnlace = typeof YakuSeguimiento !== 'undefined' && YakuSeguimiento && YakuSeguimiento.desdeEnlace();
   // Modo pasos: la página abre en el paso 1 (o en el de ?paso=N)

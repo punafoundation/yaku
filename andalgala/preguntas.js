@@ -97,7 +97,7 @@ const PREGUNTAS = [
         nombre: 'Agua en el cerro',
         texto: 'En el cerro el agua está en glaciares, nieve, vegas, lagunas y vertientes. Todos están conectados: lo que pasa arriba llega a los ríos de abajo. Tocá cada uno para ver su ficha.',
         pie: 'Pedido de la Asamblea El Algarrobo.',
-        capas: ['glaciares_ing2', 'vegas_cerro', 'nieve_cerro', 'lagunas_cerro', 'vertientes_cerro'],
+        capas: ['periglacial', 'glaciares_ing2', 'vegas_cerro', 'nieve_cerro', 'lagunas_cerro', 'vertientes_cerro'],
         encuadre: typeof AGUA_CERRO !== 'undefined' ? AGUA_CERRO.encuadre : null,
         carteles: typeof AGUA_CERRO !== 'undefined' ? AGUA_CERRO.carteles : []
       }

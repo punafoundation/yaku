@@ -7,7 +7,7 @@
 const GRUPOS = [
   { id: 'cerro', nombre: 'Cambios en el cerro' },
   { id: 'agua', nombre: 'Ríos y cuencas' },
-  { id: 'hielo', nombre: 'Glaciares' },
+  { id: 'hielo', nombre: 'Glaciares y ambiente periglacial' },
   { id: 'aguacerro', nombre: 'Agua en el cerro' }
 ];
 
@@ -252,5 +252,7 @@ const CAPAS = [
       leyenda: { colores: [['#0b4f8a', 'Vertiente (gota)']] },
       info: AGUA_CERRO.info.vertientes
     }
-  ])
+  ]),
+  // ------------------------------------------------------------ AMBIENTE PERIGLACIAL PROBABLE (20/12/2026)
+  ...(typeof PERIGLACIAL !== 'undefined' && typeof capaPeriglacial === 'function' ? [capaPeriglacial(PERIGLACIAL, 'hielo', true)] : [])
 ];

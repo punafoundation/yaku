@@ -29,7 +29,7 @@ const GRUPOS = [
   { id: 'agua',      nombre: '¿Dónde hay agua?' },
   { id: 'vegas',     nombre: '¿Cómo están las vegas y el pasto?' },
   { id: 'imagen',    nombre: 'Imágenes del satélite' },
-  { id: 'hielo',     nombre: 'Hielo y nieve' },
+  { id: 'hielo',     nombre: 'Glaciares, nieve y ambiente periglacial' },
   { id: 'mineria',   nombre: 'Minería y pasivos ambientales' },
   { id: 'territorio', nombre: 'Territorio' },
   { id: 'comunidad', nombre: 'Lo que registra la comunidad' }
@@ -394,5 +394,7 @@ const CAPAS = [
       cuidado: (HAY_PUNTOS_REALES ? 'Solo se muestran los registros que la comunidad autorizó, con la ubicación corrida unos 500 metros.' : 'ESTOS PUNTOS SON INVENTADOS, solo para mostrar cómo funciona.') + ' Los lugares sensibles, como ojos de agua o sitios sagrados, nunca se publican. La comunidad decide qué se muestra.',
       fuente: 'Monitores comunitarios de la cuenca, con el formulario de Yaku en KoboToolbox.'
     }
-  }
+  },
+  // Ambiente periglacial probable (periglacial_capa.js + datos/periglacial.js)
+  ...(typeof PERIGLACIAL !== 'undefined' && typeof capaPeriglacial === 'function' ? [capaPeriglacial(PERIGLACIAL, 'hielo', false)] : [])
 ];
