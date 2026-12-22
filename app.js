@@ -199,6 +199,8 @@ function sincronizar(mapa, año) {
     if (!prendida) {
       for (const id of [capa.id + '-encima', capa.id + '-centro', capa.id + '-borde', capa.id, capa.id + '-fondo', capa.id + '-relleno']) if (mapa.getLayer(id)) mapa.removeLayer(id);
       for (const id of [capa.id + '-centro', capa.id]) if (mapa.getSource(id)) mapa.removeSource(id);
+      if (mapa.getLayer(capa.id + '-contorno')) mapa.removeLayer(capa.id + '-contorno');
+      if (mapa.getSource(capa.id + '-contorno')) mapa.removeSource(capa.id + '-contorno');
       delete mapa.urls[capa.id];
       continue;
     }
@@ -230,6 +232,18 @@ function sincronizar(mapa, año) {
     }
     mapa.urls[capa.id] = url;
     mapa.moveLayer(capa.id, 'nombres'); // respeta el orden de "nivel"
+    // contorno (opcional): borde de las zonas de una imagen, para que se vean con el mapa alejado
+    if (capa.contorno) {
+      const idc = capa.id + '-contorno';
+      if (!mapa.getSource(idc)) {
+        mapa.addSource(idc, { type: 'geojson', data: capa.contorno.datos });
+        mapa.addLayer({ id: idc, type: 'line', source: idc, paint: {
+          'line-color': capa.contorno.color,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.6, 10, 1.2, 13, 0.8],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 6, 1, 11, 0.7, 14, 0.35] } }, 'nombres');
+      }
+      mapa.moveLayer(idc, 'nombres');
+    }
   }
   apagarFondo(mapa);
 }
@@ -2334,7 +2348,7 @@ function armarClicImagenes() {
   }
   mapaA.on('click', (e) => {
     // Si se tocó otra cosa (un glaciar, una vega, un número), manda esa
-    const otras = mapaA.queryRenderedFeatures(e.point).filter((f) => f.layer.type !== 'raster' && f.layer.type !== 'background' && !f.layer.id.startsWith('perimetro'));
+    const otras = mapaA.queryRenderedFeatures(e.point).filter((f) => f.layer.type !== 'raster' && f.layer.type !== 'background' && !f.layer.id.startsWith('perimetro') && !f.layer.id.endsWith('-contorno'));
     if (otras.length) return;
     for (const capa of CAPAS) {
       if (!capa.clicImagen || !estado.prendidas.has(capa.id)) continue;

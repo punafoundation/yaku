@@ -19,7 +19,9 @@ function capaPeriglacial(P, grupo, conAguaRica) {
     nivel: 2,
     borrador: true, // publicada como borrador (Victoria, 21/12/2026)
     imagen: { plantilla: P.imagen, limites: P.limites },
-    opacidad: 0.6,
+    opacidad: 0.75,
+    // Las manchas son finas: con el mapa alejado se pierden. El contorno marca dónde están.
+    contorno: P.contorno ? { datos: P.contorno, color: '#0b3d73' } : null,
     // Debajo del punto: arriba suelen ir los carteles de lagunas y vertientes («Agua en el cerro»)
     cartel: { lugar: P.cartel, texto: 'Ambiente periglacial probable (estimado por temperatura, no relevado)', ancla: 'top',
       noCon: ['vegas_cerro', 'lagunas_cerro', 'vertientes_cerro'] }, // en «Agua en el cerro» hay muchos carteles: va la leyenda
@@ -35,7 +37,7 @@ function capaPeriglacial(P, grupo, conAguaRica) {
         + (conAguaRica ? ` Dentro del perímetro de Agua Rica: unas ${n(P.perimetro_ha_muy_probable)} hectáreas muy probables y ${n(P.perimetro_ha_posible)} posibles.` : ''),
       papeles: 'La Ley de Glaciares (Ley 26.639, modificada por la Ley 27.804 de 2026) define el ambiente periglacial de alta montaña como «el área con suelos congelados que actúa como regulador del recurso hídrico». El Inventario Nacional de Glaciares releva los glaciares de escombros, pero no todo el ambiente periglacial.',
       falta: 'El satélite mide la temperatura de la superficie, no el hielo bajo tierra. Esto es una estimación: se confirma en el terreno.',
-      leer: 'Celeste oscuro: muy probable. Celeste claro: posible. Encima van los glaciares de escombros del inventario. Tocá una zona celeste para ver qué dice ese lugar.',
+      leer: 'Celeste oscuro: muy probable. Celeste claro: posible. Con el mapa alejado, una línea azul rodea las zonas: acercate para ver los colores. Encima van los glaciares de escombros del inventario. Tocá una zona celeste para ver qué dice ese lugar.',
       comoLoSabemos: [
         `Temperatura de la superficie: Landsat 8 y 9 (USGS/NASA), ${n(P.escenas)} pasadas de 2023 a 2026 con poca nube, de las cuatro estaciones, a ${res} por punto. Se sacaron los puntos con nubes o nieve.`,
         `Landsat pasa a media mañana y mide unos ${c(P.landsat_menos_modis)} °C más que el promedio del día. Se corrigió con MODIS (satélites Terra y Aqua, de día y de noche, 1 km): queda la media del año con el detalle de Landsat.`,

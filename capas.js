@@ -22,6 +22,7 @@
 //   firmas      (opcional) bandas que usa la imagen: agrega a la ficha el gráfico de firmas espectrales
 //   estaciones  (opcional) true si la capa tiene época de lluvias y seca
 //   proximamente  true si todavía no tiene datos
+//   contorno    (opcional, con imagen) { datos: GeoJSON, color }: borde de las zonas, se ve con el mapa alejado
 //   datos       (solo para puntos) la colección de puntos, cargada antes desde la carpeta datos/
 // =====================================================================
 
