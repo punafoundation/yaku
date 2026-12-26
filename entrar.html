@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Entrar · Yaku</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;800&display=swap">
+  <link rel="stylesheet" href="acceso/acceso.css">
+</head>
+<body>
+  <main class="caja">
+    <div class="marca">
+      <img src="img/yaku-simbolo.svg" alt="">
+      <div><b>YAKU</b><span>Ojos del territorio</span></div>
+    </div>
+
+    <!-- Entrar -->
+    <section id="vista-entrar">
+      <h1>Entrar</h1>
+      <p>Yaku es un espacio cerrado. Para verlo necesitás una cuenta aprobada.</p>
+      <form id="form-entrar">
+        <label for="e-usuario">Usuario o mail</label>
+        <input id="e-usuario" autocomplete="username" required autocapitalize="none">
+        <label for="e-clave">Contraseña</label>
+        <input id="e-clave" type="password" autocomplete="current-password" required>
+        <button type="submit">Entrar</button>
+      </form>
+      <button class="enlace" type="button" data-ir="olvido">Me olvidé la contraseña</button>
+      <button class="boton suave" type="button" data-ir="crear">Crear una cuenta</button>
+    </section>
+
+    <!-- Crear cuenta -->
+    <section id="vista-crear" hidden>
+      <h1>Crear una cuenta</h1>
+      <p>Después de crearla, Fundación Puna la revisa y la aprueba. Te avisamos por mail.</p>
+      <form id="form-crear">
+        <label for="c-nombre">Nombre y apellido</label>
+        <input id="c-nombre" autocomplete="name" required maxlength="80">
+        <label for="c-usuario">Usuario</label>
+        <input id="c-usuario" autocomplete="username" required autocapitalize="none" pattern="[a-zA-Z0-9._\-]{3,30}" maxlength="30">
+        <p class="ayuda">De 3 a 30 letras o números, sin espacios. Con esto vas a entrar.</p>
+        <label for="c-mail">Mail</label>
+        <input id="c-mail" type="email" autocomplete="email" required>
+        <label for="c-clave">Contraseña</label>
+        <input id="c-clave" type="password" autocomplete="new-password" required minlength="8">
+        <p class="ayuda">Al menos 8 letras o números.</p>
+        <label for="c-clave2">Repetí la contraseña</label>
+        <input id="c-clave2" type="password" autocomplete="new-password" required minlength="8">
+        <button type="submit">Crear cuenta</button>
+      </form>
+      <button class="enlace" type="button" data-ir="entrar">Ya tengo cuenta</button>
+    </section>
+
+    <!-- Olvidé la contraseña -->
+    <section id="vista-olvido" hidden>
+      <h1>Nueva contraseña</h1>
+      <p>Escribí tu mail y te mandamos un enlace para elegir otra contraseña.</p>
+      <form id="form-olvido">
+        <label for="o-mail">Mail</label>
+        <input id="o-mail" type="email" autocomplete="email" required>
+        <button type="submit">Mandarme el enlace</button>
+      </form>
+      <button class="enlace" type="button" data-ir="entrar">Volver</button>
+    </section>
+
+    <!-- Elegir contraseña nueva (llega desde el mail) -->
+    <section id="vista-nueva" hidden>
+      <h1>Elegí tu contraseña nueva</h1>
+      <form id="form-nueva">
+        <label for="n-clave">Contraseña nueva</label>
+        <input id="n-clave" type="password" autocomplete="new-password" required minlength="8">
+        <button type="submit">Guardar</button>
+      </form>
+    </section>
+
+    <!-- Esperando aprobación -->
+    <section id="vista-espera" hidden>
+      <h1>Tu cuenta está esperando aprobación</h1>
+      <p>Fundación Puna todavía no aprobó tu cuenta. Cuando la apruebe, volvé a esta página y tocá «Probar de nuevo».</p>
+      <button type="button" id="probar">Probar de nuevo</button>
+      <button class="boton suave" type="button" id="salir">Salir</button>
+    </section>
+
+    <div id="aviso" class="aviso" role="status" hidden></div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+  <script src="acceso/config.js"></script>
+  <script src="acceso/entrar.js"></script>
+</body>
+</html>

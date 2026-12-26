@@ -841,3 +841,8 @@ body.ver-tiempo .chip-tiempo { display: none; }
 
 /* Etiqueta «Borrador» en una capa del menú */
 label .etiqueta-borrador { display: inline-block; width: fit-content; margin-top: 3px; }
+
+/* Yaku cerrado: cuenta, «Cuentas» y «Salir» al pie del panel «Sobre Yaku» */
+.cuenta-yaku { margin-top: 18px; padding-top: 14px; border-top: 1px solid #dfe8f1; }
+.cuenta-yaku p { margin: 0 0 8px; font-size: .9rem; color: #4a6078; }
+.cuenta-yaku a.boton-acerca { display: block; text-align: center; text-decoration: none; margin-bottom: 8px; }
