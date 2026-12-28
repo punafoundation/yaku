@@ -103,12 +103,13 @@ create policy "solo admin borra" on public.perfiles
 create or replace function public.claims_yaku(event jsonb) returns jsonb
 language plpgsql stable as $$
 declare
-  p record;
+  ok boolean;
+  adm boolean;
   claims jsonb := event->'claims';
 begin
-  select aprobado, admin into p from public.perfiles where id = (event->>'user_id')::uuid;
-  claims := jsonb_set(claims, '{aprobado}', to_jsonb(coalesce(p.aprobado, false)));
-  claims := jsonb_set(claims, '{admin}', to_jsonb(coalesce(p.admin, false)));
+  select aprobado, admin into ok, adm from public.perfiles where id = (event->>'user_id')::uuid;
+  claims := jsonb_set(claims, '{aprobado}', to_jsonb(coalesce(ok, false)));
+  claims := jsonb_set(claims, '{admin}', to_jsonb(coalesce(adm, false)));
   return jsonb_set(event, '{claims}', claims);
 end $$;
 grant usage on schema public to supabase_auth_admin;
