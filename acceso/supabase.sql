@@ -20,6 +20,8 @@ create table if not exists public.perfiles (
   aprobado_el timestamptz
 );
 alter table public.perfiles enable row level security;
+-- Permiso de uso para quien entró (las reglas de abajo deciden qué fila ve o cambia cada uno)
+grant select, update, delete on public.perfiles to authenticated;
 
 -- Datos del miniformulario (los ve solo la administradora). El DNI es un dato
 -- personal: se pide con aviso y aceptación (Ley 25.326 de Protección de Datos Personales).
