@@ -19,6 +19,11 @@
     <section id="vista-entrar">
       <h1>Entrar</h1>
       <p>Yaku es un espacio cerrado. Para verlo necesitás una cuenta aprobada.</p>
+      <button type="button" class="boton-google" id="con-google">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.8 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+        Entrar con Google
+      </button>
+      <p class="separador"><span>o con usuario y contraseña</span></p>
       <form id="form-entrar">
         <label for="e-usuario">Usuario o mail</label>
         <input id="e-usuario" autocomplete="username" required autocapitalize="none">
@@ -33,10 +38,8 @@
     <!-- Crear cuenta -->
     <section id="vista-crear" hidden>
       <h1>Crear una cuenta</h1>
-      <p>Después de crearla, Fundación Puna la revisa y la aprueba. Te avisamos por mail.</p>
+      <p>Si tenés Gmail, es más fácil: volvé y tocá «Entrar con Google». Si no, creá tu cuenta acá.</p>
       <form id="form-crear">
-        <label for="c-nombre">Nombre y apellido</label>
-        <input id="c-nombre" autocomplete="name" required maxlength="80">
         <label for="c-usuario">Usuario</label>
         <input id="c-usuario" autocomplete="username" required autocapitalize="none" pattern="[a-zA-Z0-9._\-]{3,30}" maxlength="30">
         <p class="ayuda">De 3 a 30 letras o números, sin espacios. Con esto vas a entrar.</p>
@@ -71,6 +74,36 @@
         <label for="n-clave">Contraseña nueva</label>
         <input id="n-clave" type="password" autocomplete="new-password" required minlength="8">
         <button type="submit">Guardar</button>
+      </form>
+    </section>
+
+    <!-- Miniformulario: quién sos (una sola vez) -->
+    <section id="vista-datos" hidden>
+      <h1>Contanos quién sos</h1>
+      <p>Lo pedimos una sola vez. Con esto, Fundación Puna decide si aprueba tu cuenta.</p>
+      <form id="form-datos">
+        <label for="d-nombre">Nombre</label>
+        <input id="d-nombre" autocomplete="given-name" required maxlength="80">
+        <label for="d-apellido">Apellido</label>
+        <input id="d-apellido" autocomplete="family-name" required maxlength="80">
+        <label for="d-documento">DNI u otro documento</label>
+        <input id="d-documento" required maxlength="30" inputmode="text">
+        <p class="ayuda">Si no tenés DNI argentino, poné el tipo y el número (por ejemplo: «Pasaporte 123456»).</p>
+        <label for="d-lugar">¿De dónde sos?</label>
+        <input id="d-lugar" required maxlength="120" placeholder="Comunidad, pueblo o ciudad, y provincia">
+        <fieldset class="opciones">
+          <legend>¿Sos parte de una organización de base o de un colectivo de la sociedad civil?</legend>
+          <label><input type="radio" name="d-org" value="si" required> Sí</label>
+          <label><input type="radio" name="d-org" value="no"> No</label>
+        </fieldset>
+        <div id="d-org-cual" hidden>
+          <label for="d-organizacion">¿Cuál?</label>
+          <input id="d-organizacion" maxlength="120" placeholder="Nombre de la comunidad, organización o colectivo">
+        </div>
+        <label class="acepto"><input type="checkbox" id="d-acepto" required>
+          <span>Acepto que Fundación Puna guarde estos datos solo para decidir quién entra a Yaku. No se publican ni se comparten.
+          Puedo pedir que los borren cuando quiera (Ley 25.326 de Protección de Datos Personales).</span></label>
+        <button type="submit">Enviar</button>
       </form>
     </section>
 

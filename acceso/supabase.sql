@@ -21,14 +21,28 @@ create table if not exists public.perfiles (
 );
 alter table public.perfiles enable row level security;
 
+-- Datos del miniformulario (los ve solo la administradora). El DNI es un dato
+-- personal: se pide con aviso y aceptación (Ley 25.326 de Protección de Datos Personales).
+alter table public.perfiles
+  add column if not exists apellido      text not null default '',
+  add column if not exists documento     text,
+  add column if not exists lugar         text,
+  add column if not exists pertenece_org boolean,
+  add column if not exists organizacion  text,
+  add column if not exists acepto_datos  timestamptz,
+  add column if not exists completo      boolean not null default false;
+
 -- Cuando alguien se anota, se crea su perfil (sin aprobar)
 create or replace function public.nuevo_usuario() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.perfiles (id, nombre, usuario, mail)
   values (new.id,
-          coalesce(new.raw_user_meta_data->>'nombre', ''),
-          lower(coalesce(new.raw_user_meta_data->>'usuario', replace(new.id::text, '-', ''))),
+          coalesce(new.raw_user_meta_data->>'nombre', new.raw_user_meta_data->>'given_name', new.raw_user_meta_data->>'full_name', ''),
+          -- con Google no hay usuario: se arma con el mail (antes de la @) y 4 letras del id
+          coalesce(lower(new.raw_user_meta_data->>'usuario'),
+                   left(regexp_replace(lower(split_part(new.email, '@', 1)), '[^a-z0-9._-]', '', 'g'), 24)
+                     || '-' || left(replace(new.id::text, '-', ''), 4)),
           new.email);
   return new;
 end $$;
@@ -48,6 +62,28 @@ language sql stable security definer set search_path = '' as $$
   select not exists (select 1 from public.perfiles where usuario = lower(u))
 $$;
 grant execute on function public.usuario_libre(text) to anon, authenticated;
+
+-- La persona completa sus datos (no puede tocar «aprobado» ni «admin»)
+create or replace function public.completar_perfil(p_nombre text, p_apellido text, p_documento text,
+  p_lugar text, p_pertenece boolean, p_organizacion text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'Hace falta entrar'; end if;
+  if length(trim(coalesce(p_nombre, ''))) < 2 or length(trim(coalesce(p_apellido, ''))) < 2
+     or length(trim(coalesce(p_documento, ''))) < 5 or length(trim(coalesce(p_lugar, ''))) < 2
+     or p_pertenece is null or (p_pertenece and length(trim(coalesce(p_organizacion, ''))) < 2) then
+    raise exception 'Faltan datos';
+  end if;
+  update public.perfiles set
+    nombre = left(trim(p_nombre), 80), apellido = left(trim(p_apellido), 80),
+    documento = left(trim(p_documento), 30), lugar = left(trim(p_lugar), 120),
+    pertenece_org = p_pertenece,
+    organizacion = case when p_pertenece then left(trim(p_organizacion), 120) else null end,
+    acepto_datos = now(), completo = true
+  where id = auth.uid();
+end $$;
+revoke execute on function public.completar_perfil(text, text, text, text, boolean, text) from anon, public;
+grant execute on function public.completar_perfil(text, text, text, text, boolean, text) to authenticated;
 
 -- Reglas: cada uno ve su propio perfil; la admin ve y aprueba a todos.
 -- Nadie se puede aprobar a sí mismo (no hay regla de cambio para no admins).

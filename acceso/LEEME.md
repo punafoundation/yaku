@@ -1,6 +1,8 @@
 # Yaku cerrado: cómo se prende
 
-Yaku pasa a ser un espacio cerrado: para verlo hace falta una cuenta (nombre, usuario, mail y contraseña) que Fundación Puna aprueba.
+Yaku pasa a ser un espacio cerrado. Para verlo hay que entrar **con Google (Gmail)** o con **usuario y contraseña**, completar un miniformulario (nombre, apellido, DNI u otro documento, de dónde es y si es parte de una organización de base o colectivo) y esperar que Fundación Puna apruebe la cuenta.
+
+**Datos personales:** el DNI y los demás datos se piden con aviso y aceptación (Ley 25.326). Los ve solo la administradora. Si alguien pide que se borren, se borra su cuenta en Supabase (Authentication → Users).
 
 ## Cómo funciona
 
@@ -22,7 +24,12 @@ Las dos cuentas son gratis. Las crea Victoria (Claude no crea cuentas ni maneja 
    - `SUPABASE_URL` = la Project URL
    - `SUPABASE_ANON_KEY` = la clave pública
    - `SUPABASE_SERVICE_KEY` = la clave secreta (tipo «Secret»)
-8. En Supabase, **Authentication → URL Configuration**: Site URL = la dirección que dio Cloudflare (por ejemplo `https://yaku.pages.dev`); en Redirect URLs agregar `https://yaku.pages.dev/entrar.html`.
+8. En Supabase, **Authentication → URL Configuration**: Site URL = la dirección que dio Cloudflare (por ejemplo `https://yaku.pages.dev`); en Redirect URLs agregar `https://yaku.pages.dev/entrar.html**`.
+8b. **Entrar con Google** (una sola vez, con la cuenta de Google de Fundación Puna):
+   - En console.cloud.google.com crear un proyecto «Yaku».
+   - **Google Auth Platform → Branding**: nombre «Yaku», mail de soporte de la fundación. **Audience**: External, y después «Publish app» (con nombre, mail y perfil no hace falta verificación).
+   - **Clients → Create client → Web application**. En «Authorized redirect URIs» poner `https://TU-PROYECTO.supabase.co/auth/v1/callback`.
+   - Copiar el Client ID y el Client Secret y pegarlos en Supabase: **Authentication → Sign In / Providers → Google** (prenderlo). El secret lo pega Victoria.
 9. Abrir la dirección de Cloudflare, **crear tu cuenta** y después, en el SQL Editor de Supabase, hacerte administradora:
    `update public.perfiles set admin = true, aprobado = true, aprobado_el = now() where mail = 'TU_MAIL';`
 10. Probar: entrar, ver el mapa, abrir «Sobre Yaku → Cuentas».

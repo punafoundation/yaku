@@ -7,7 +7,7 @@
 
 const sb = supabase.createClient(YAKU_ACCESO.url, YAKU_ACCESO.clave);
 const $ = (id) => document.getElementById(id);
-const VISTAS = ['entrar', 'crear', 'olvido', 'nueva', 'espera'];
+const VISTAS = ['entrar', 'crear', 'olvido', 'nueva', 'datos', 'espera'];
 
 // Adónde volver después de entrar: solo rutas de este mismo sitio
 function destino() {
@@ -36,9 +36,14 @@ function guardarPase(sesion) {
   document.cookie = `yaku_pase=${sesion.access_token}; Path=/; Max-Age=${segundos}; SameSite=Lax; Secure`;
 }
 
-// Con una sesión: si está aprobada, adelante; si no, a la espera
+// Con una sesión: primero el miniformulario (una vez); si está aprobada, adelante; si no, a la espera
 async function seguir(sesion) {
   if (!sesion) return ver('entrar');
+  const { data: perfil } = await sb.from('perfiles').select('completo,nombre').eq('id', sesion.user.id).maybeSingle();
+  if (perfil && !perfil.completo) {
+    if (perfil.nombre && !$('d-nombre').value) $('d-nombre').value = perfil.nombre;
+    return ver('datos');
+  }
   if (datosDelPase(sesion.access_token).aprobado === true) {
     guardarPase(sesion);
     location.replace(destino());
@@ -79,16 +84,41 @@ $('form-crear').addEventListener('submit', (e) => {
     const { data, error } = await sb.auth.signUp({
       email: $('c-mail').value.trim(),
       password: $('c-clave').value,
-      options: { data: { nombre: $('c-nombre').value.trim(), usuario }, emailRedirectTo: location.origin + '/entrar.html' }
+      options: { data: { usuario }, emailRedirectTo: location.origin + '/entrar.html' }
     });
     if (error) return avisar(/registered|exists/i.test(error.message) ? 'Ya hay una cuenta con ese mail.' : 'No se pudo crear la cuenta: ' + error.message, 'error');
     e.target.reset();
-    if (data.session) { // Supabase sin confirmación por mail: ya queda esperando la aprobación
-      ver('espera');
-      return avisar('Listo, tu cuenta quedó creada. Ahora Fundación Puna tiene que aprobarla.', 'ok');
-    }
+    if (data.session) return seguir(data.session); // sin confirmación por mail: sigue al miniformulario
     ver('entrar');
     avisar('Listo. Te mandamos un mail: abrilo y tocá el enlace para confirmar. Después, Fundación Puna aprueba tu cuenta.', 'ok');
+  });
+});
+
+// ---------- Entrar con Google ----------
+$('con-google').addEventListener('click', async () => {
+  avisar('Abriendo Google…');
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google',
+    options: { redirectTo: location.origin + '/entrar.html' + (location.search.includes('volver=') ? location.search : '') } });
+  if (error) avisar('No se pudo abrir Google. Probá de nuevo.', 'error');
+});
+
+// ---------- Miniformulario ----------
+document.querySelectorAll('input[name="d-org"]').forEach((r) => r.addEventListener('change', () => {
+  const si = document.querySelector('input[name="d-org"]:checked')?.value === 'si';
+  $('d-org-cual').hidden = !si;
+  $('d-organizacion').required = si;
+}));
+$('form-datos').addEventListener('submit', (e) => {
+  e.preventDefault();
+  ocupado(e.submitter, async () => {
+    const si = document.querySelector('input[name="d-org"]:checked')?.value === 'si';
+    const { error } = await sb.rpc('completar_perfil', {
+      p_nombre: $('d-nombre').value, p_apellido: $('d-apellido').value, p_documento: $('d-documento').value,
+      p_lugar: $('d-lugar').value, p_pertenece: si, p_organizacion: si ? $('d-organizacion').value : null });
+    if (error) return avisar('No se pudo guardar. Revisá que estén todos los datos.', 'error');
+    const { data } = await sb.auth.getSession();
+    await seguir(data.session);
+    avisar('Gracias. Ahora Fundación Puna revisa tu pedido.', 'ok');
   });
 });
 

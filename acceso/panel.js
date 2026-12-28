@@ -16,7 +16,7 @@ const fecha = (f) => new Date(f).toLocaleDateString('es-AR', { day: 'numeric', m
 async function cargar() {
   const { data: sesion } = await sb.auth.getSession();
   if (!sesion.session) return location.replace('entrar.html?volver=/panel.html');
-  const { data, error } = await sb.from('perfiles').select('id,nombre,usuario,mail,aprobado,admin,creado').order('aprobado').order('creado', { ascending: false });
+  const { data, error } = await sb.from('perfiles').select('id,nombre,apellido,usuario,mail,documento,lugar,pertenece_org,organizacion,completo,aprobado,admin,creado').order('aprobado').order('creado', { ascending: false });
   if (error) return avisar('No se pudo leer la lista: ' + error.message, 'error');
   const yo = sesion.session.user.id;
   if (!data.some((p) => p.id === yo && p.admin)) return avisar('Esta página es solo para la administradora de Yaku.', 'error');
@@ -27,7 +27,7 @@ async function cargar() {
     const estado = document.createElement('td');
     const et = document.createElement('span');
     et.className = 'etiqueta ' + (p.aprobado ? 'si' : 'espera');
-    et.textContent = p.admin ? 'Administradora' : p.aprobado ? 'Aprobada' : 'Esperando';
+    et.textContent = p.admin ? 'Administradora' : p.aprobado ? 'Aprobada' : p.completo ? 'Esperando' : 'Sin completar datos';
     estado.append(et);
     const accion = document.createElement('td');
     if (!p.admin) {
@@ -38,7 +38,9 @@ async function cargar() {
       b.addEventListener('click', () => cambiar(p, !p.aprobado, b));
       accion.append(b);
     }
-    tr.append(celda(p.nombre), celda(p.usuario), celda(p.mail), celda(fecha(p.creado)), estado, accion);
+    const org = p.pertenece_org ? p.organizacion : p.pertenece_org === false ? 'No' : '';
+    tr.append(celda(`${p.nombre} ${p.apellido}`.trim()), celda(p.documento || ''), celda(p.lugar || ''), celda(org),
+      celda(p.mail), celda(fecha(p.creado)), estado, accion);
     return tr;
   }));
 }

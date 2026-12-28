@@ -27,6 +27,15 @@ button:disabled { opacity: .6; cursor: wait; }
 .aviso.ok { background: #e7f4ea; color: #1d5b2c; }
 .enlace { background: none; border: none; color: var(--agua); text-decoration: underline; padding: 0; width: auto; margin-top: 14px; font-weight: 500; }
 [hidden] { display: none !important; }
+.boton-google { display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; color: var(--tinta); border-color: #c9d8e8; }
+.boton-google svg { width: 24px; height: 24px; }
+.separador { display: flex; align-items: center; gap: 10px; margin: 20px 0 0; color: #4a6078; font-size: .9rem; }
+.separador::before, .separador::after { content: ""; flex: 1; border-top: 1px solid #dfe8f1; }
+fieldset.opciones { border: none; padding: 0; margin: 16px 0 0; }
+fieldset.opciones legend { font-weight: 600; margin-bottom: 8px; line-height: 1.35; }
+fieldset.opciones label { display: inline-flex; align-items: center; gap: 8px; margin: 0 24px 0 0; font-weight: 500; }
+input[type=radio], input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+label.acepto { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: .9rem; line-height: 1.4; margin-top: 18px; }
 /* Panel */
 table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: .95rem; }
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e1e9f2; vertical-align: middle; }
