@@ -18,7 +18,10 @@ export async function onRequestPost({ request, env }) {
   let mail = usuario;
   if (!usuario.includes('@')) {
     const r = await fetch(`${base}/rest/v1/perfiles?select=mail&usuario=eq.${encodeURIComponent(usuario)}`, {
-      headers: { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}` }
+      // Las claves nuevas (sb_secret_…) van solo en «apikey»; las viejas (JWT) también como Bearer
+      headers: env.SUPABASE_SERVICE_KEY.startsWith('eyJ')
+        ? { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}` }
+        : { apikey: env.SUPABASE_SERVICE_KEY }
     });
     const filas = r.ok ? await r.json() : [];
     if (!filas.length) { await new Promise((ok) => setTimeout(ok, 400)); return MAL(); }
